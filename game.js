@@ -4,15 +4,19 @@
 // ── Settings ────────────────────────────────────────────────
 const params = new URLSearchParams(location.search);
 const C = Object.assign({
-  signupUrl: 'https://aiesec.org/',
   eventName: '',
   gameSeconds: 60,
   lives: 3,
   leaderboardSize: 10,
-  kioskResetSeconds: 90,
-  storageKey: 'julia-world-swim',
+  leaderboardRefreshSeconds: 8,
+  consentText: 'I agree to be contacted about exchange opportunities.',
+  phonePlaceholder: '+351 912 345 678',
 }, window.JULIA_CONFIG || {});
 if (params.get('seconds')) C.gameSeconds = Math.max(5, +params.get('seconds') || C.gameSeconds);
+
+const { FLAGS, REGIONS, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath: roundRect } = window.JuliaArt;
+const api = window.JuliaAPI;
+const storageKey = 'julia-world-swim';
 
 const $ = (s) => document.querySelector(s);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -20,49 +24,19 @@ const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// ── World data ──────────────────────────────────────────────
-// Simple flags that read well as small round stamps.
-const FLAGS = {
-  'Ireland':        { v: ['#169B62', '#FFFFFF', '#FF883E'] },
-  'Nigeria':        { v: ['#008751', '#FFFFFF', '#008751'] },
-  "Côte d'Ivoire":  { v: ['#F77F00', '#FFFFFF', '#009E60'] },
-  'Colombia':       { h: ['#FCD116', '#FCD116', '#003893', '#CE1126'] },
-  'Italy':          { v: ['#009246', '#FFFFFF', '#CE2B37'] },
-  'France':         { v: ['#0055A4', '#FFFFFF', '#EF4135'] },
-  'Monaco':         { h: ['#CE1126', '#FFFFFF'] },
-  'Germany':        { h: ['#000000', '#DD0000', '#FFCE00'] },
-  'Netherlands':    { h: ['#AE1C28', '#FFFFFF', '#21468B'] },
-  'Sweden':         { cross: ['#006AA7', '#FECC00'] },
-  'Denmark':        { cross: ['#C8102E', '#FFFFFF'] },
-  'Finland':        { cross: ['#FFFFFF', '#002F6C'] },
-  'Estonia':        { h: ['#0072CE', '#000000', '#FFFFFF'] },
-  'India':          { h: ['#FF9933', '#FFFFFF', '#138808'], wheel: '#000080' },
-  'Bangladesh':     { disc: ['#006A4E', '#F42A41', -0.1] },
-  'Mauritius':      { h: ['#EA2839', '#1A206D', '#FFD500', '#00A551'] },
-  'Japan':          { disc: ['#FFFFFF', '#BC002D', 0] },
-  'Peru':           { v: ['#D91023', '#FFFFFF', '#D91023'] },
-  'Indonesia':      { h: ['#CE1126', '#FFFFFF'] },
-  'Thailand':       { h: ['#A51931', '#F4F5F8', '#2D2A4A', '#2D2A4A', '#F4F5F8', '#A51931'] },
-};
-
-const REGIONS = [
-  { name: 'Atlantic Ocean',     top: '#35B8EE', bot: '#0A4F8F', countries: ['Ireland', 'Nigeria', "Côte d'Ivoire", 'Colombia'] },
-  { name: 'Mediterranean Sea',  top: '#3FD0E6', bot: '#0B6AA8', countries: ['Italy', 'France', 'Monaco'] },
-  { name: 'North Sea & Baltic', top: '#5AA6D6', bot: '#173F73', countries: ['Germany', 'Netherlands', 'Sweden', 'Denmark', 'Finland', 'Estonia'] },
-  { name: 'Indian Ocean',       top: '#2CCBC4', bot: '#0B5E87', countries: ['India', 'Bangladesh', 'Mauritius'] },
-  { name: 'Pacific Ocean',      top: '#4E9BF5', bot: '#122B6B', countries: ['Japan', 'Peru', 'Indonesia', 'Thailand', 'Colombia'] },
-];
-
 // ── Canvas ──────────────────────────────────────────────────
 const canvas = $('#game');
 const ctx = canvas.getContext('2d');
 let W = 0, H = 0, U = 0, DPR = 1;
+const view = { W: 0, H: 0, U: 0 };
+const bubbles = makeBubbles();
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = canvas.clientWidth; H = canvas.clientHeight;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   U = Math.min(W, H) / 10;
+  view.W = W; view.H = H; view.U = U;
 }
 addEventListener('resize', resize);
 resize();
@@ -72,104 +46,7 @@ const playBot = () => H * 0.9;
 const juliaSize = () => clamp(U * 0.95, 30, 70);
 const juliaX = () => Math.max(W * 0.2, juliaSize() * 1.5);
 
-// ── Drawing: Julia ──────────────────────────────────────────
-function bodyPath(g) {
-  g.moveTo(0.98, 0.03);
-  g.bezierCurveTo(0.9, -0.08, 0.76, -0.1, 0.68, -0.2);
-  g.bezierCurveTo(0.55, -0.43, 0.25, -0.43, 0.02, -0.4);
-  g.bezierCurveTo(-0.4, -0.37, -0.72, -0.16, -0.9, -0.02);
-  g.bezierCurveTo(-0.72, 0.1, -0.4, 0.3, 0.05, 0.3);
-  g.bezierCurveTo(0.45, 0.3, 0.72, 0.2, 0.98, 0.03);
-  g.closePath();
-}
-
-function drawJulia(g, x, y, s, tilt, t, hurt = false) {
-  const flap = Math.sin(t * 9) * 0.16;
-  const fin = hurt ? '#E2556B' : '#0262C2';
-  g.save();
-  g.translate(x, y); g.rotate(tilt); g.scale(s, s);
-
-  // tail flukes
-  g.save();
-  g.translate(-0.86, 0); g.rotate(flap); g.translate(0.86, 0);
-  g.fillStyle = fin;
-  g.beginPath();
-  g.moveTo(-0.84, 0);
-  g.quadraticCurveTo(-1.02, -0.08, -1.24, -0.36);
-  g.quadraticCurveTo(-1.12, 0, -1.24, 0.36);
-  g.quadraticCurveTo(-1.02, 0.08, -0.84, 0);
-  g.fill();
-  g.restore();
-
-  // dorsal fin
-  g.fillStyle = fin;
-  g.beginPath();
-  g.moveTo(0.06, -0.37);
-  g.quadraticCurveTo(-0.12, -0.74, -0.4, -0.78);
-  g.quadraticCurveTo(-0.28, -0.52, -0.42, -0.32);
-  g.closePath(); g.fill();
-
-  // body
-  const grad = g.createLinearGradient(0, -0.42, 0, 0.3);
-  grad.addColorStop(0, hurt ? '#FF8A9B' : '#2B9BFF');
-  grad.addColorStop(1, hurt ? '#E2556B' : '#037EF3');
-  g.fillStyle = grad;
-  g.beginPath(); bodyPath(g); g.fill();
-
-  // belly
-  g.save();
-  g.beginPath(); bodyPath(g); g.clip();
-  g.fillStyle = '#D6EEFF';
-  g.beginPath(); g.ellipse(0.12, 0.33, 0.86, 0.2, 0, 0, Math.PI * 2); g.fill();
-  g.restore();
-
-  // pectoral fin
-  g.fillStyle = fin;
-  g.beginPath();
-  g.moveTo(0.3, 0.15);
-  g.quadraticCurveTo(0.24, 0.46, -0.02, 0.52 + flap * 0.4);
-  g.quadraticCurveTo(0.1, 0.3, 0.1, 0.17);
-  g.closePath(); g.fill();
-
-  // eye
-  g.fillStyle = '#fff';
-  g.beginPath(); g.arc(0.5, -0.12, 0.09, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#0E1C33';
-  g.beginPath(); g.arc(0.52, -0.115, 0.06, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#fff';
-  g.beginPath(); g.arc(0.54, -0.14, 0.022, 0, Math.PI * 2); g.fill();
-
-  // blush and smile
-  g.fillStyle = 'rgba(255,120,150,.5)';
-  g.beginPath(); g.ellipse(0.6, 0.05, 0.075, 0.04, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#0B3A6B'; g.lineWidth = 0.032; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(0.7, 0.08); g.quadraticCurveTo(0.82, 0.13, 0.95, 0.05); g.stroke();
-
-  g.restore();
-}
-
 // ── Drawing: stamps, trash, star ────────────────────────────
-function paintFlag(g, f, r) {
-  // assumes origin at center and a clip of radius r
-  const d = r * 2;
-  if (f.v) f.v.forEach((c, i) => { g.fillStyle = c; g.fillRect(-r + (d / f.v.length) * i - 0.5, -r, d / f.v.length + 1, d); });
-  if (f.h) f.h.forEach((c, i) => { g.fillStyle = c; g.fillRect(-r, -r + (d / f.h.length) * i - 0.5, d, d / f.h.length + 1); });
-  if (f.cross) {
-    g.fillStyle = f.cross[0]; g.fillRect(-r, -r, d, d);
-    g.fillStyle = f.cross[1];
-    g.fillRect(-r, -r * 0.2, d, r * 0.4);
-    g.fillRect(-r * 0.45, -r, r * 0.4, d);
-  }
-  if (f.disc) {
-    g.fillStyle = f.disc[0]; g.fillRect(-r, -r, d, d);
-    g.fillStyle = f.disc[1];
-    g.beginPath(); g.arc(f.disc[2] * r, 0, r * 0.46, 0, Math.PI * 2); g.fill();
-  }
-  if (f.wheel) {
-    g.strokeStyle = f.wheel; g.lineWidth = r * 0.06;
-    g.beginPath(); g.arc(0, 0, r * 0.2, 0, Math.PI * 2); g.stroke();
-  }
-}
 
 function drawStamp(g, e, t) {
   const r = e.r;
@@ -201,15 +78,6 @@ function drawStamp(g, e, t) {
   g.restore();
 }
 
-function roundRect(g, x, y, w, h, r) {
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.arcTo(x + w, y, x + w, y + h, r);
-  g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r);
-  g.arcTo(x, y, x + w, y, r);
-  g.closePath();
-}
 
 function drawTrash(g, e, t) {
   const r = e.r;
@@ -261,80 +129,9 @@ function drawStar(g, e, t) {
   g.restore();
 }
 
-// ── Background ──────────────────────────────────────────────
-function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-function mix(a, b, t) {
-  const A = hexToRgb(a), B = hexToRgb(b);
-  return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',')})`;
-}
-
-const bubbles = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), r: rand(1.5, 5), s: rand(0.03, 0.09), w: rand(0, 6) }));
-
-function drawBackground(t, regA, regB, blend, scroll) {
-  const A = REGIONS[regA], B = REGIONS[regB];
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, mix(A.top, B.top, blend));
-  grad.addColorStop(1, mix(A.bot, B.bot, blend));
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-
-  // light rays
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 5; i++) {
-    const x = ((i * (W + 300)) / 5 - scroll * 0.04 + t * 8) % (W + 300) - 150;
-    const sway = Math.sin(t * 0.4 + i) * 40;
-    ctx.fillStyle = 'rgba(255,255,255,.05)';
-    ctx.beginPath();
-    ctx.moveTo(x, 0); ctx.lineTo(x + 70, 0);
-    ctx.lineTo(x - 60 + sway, H); ctx.lineTo(x - 180 + sway, H);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-
-  // surface waves
-  const sy = H * 0.055;
-  ctx.fillStyle = 'rgba(255,255,255,.22)';
-  ctx.beginPath(); ctx.moveTo(0, 0);
-  for (let x = 0; x <= W + 20; x += 20) ctx.lineTo(x, sy + Math.sin(x * 0.025 + t * 2 + scroll * 0.01) * 6);
-  ctx.lineTo(W, 0); ctx.closePath(); ctx.fill();
-
-  // bubbles
-  ctx.fillStyle = 'rgba(255,255,255,.35)';
-  for (const b of bubbles) {
-    const bx = b.x * W + Math.sin(t * 2 + b.w) * 6;
-    ctx.beginPath(); ctx.arc(bx, b.y * H, b.r, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // seaweed
-  const base = H * 0.93;
-  const gap = Math.max(90, W / 7);
-  const off = scroll * 0.6 % gap;
-  ctx.lineCap = 'round';
-  for (let i = -1; i < W / gap + 2; i++) {
-    const x = i * gap - off + (i % 2) * gap * 0.35;
-    const h = H * (0.08 + ((i * 7919) % 5 + 5) % 5 * 0.012);
-    ctx.strokeStyle = i % 2 ? '#1FA97A' : '#18916A';
-    ctx.lineWidth = Math.max(5, U * 0.14);
-    ctx.beginPath(); ctx.moveTo(x, base + 6);
-    ctx.quadraticCurveTo(x + Math.sin(t * 1.6 + i) * 18, base - h * 0.5, x + Math.sin(t * 1.6 + i + 1) * 14, base - h);
-    ctx.stroke();
-  }
-
-  // sand
-  ctx.fillStyle = '#F2D9A6';
-  ctx.beginPath(); ctx.moveTo(0, H);
-  for (let x = 0; x <= W + 30; x += 30) ctx.lineTo(x, base + Math.sin((x + scroll * 0.6) * 0.012) * 8);
-  ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(200,160,100,.35)';
-  for (let i = 0; i < 14; i++) {
-    const x = ((i * 137 - scroll * 0.6) % (W + 40) + W + 40) % (W + 40) - 20;
-    ctx.beginPath(); ctx.arc(x, base + 18 + (i % 3) * 9, 3, 0, Math.PI * 2); ctx.fill();
-  }
-}
-
 // ── Sound ───────────────────────────────────────────────────
 let actx = null;
-let muted = localStorage.getItem(C.storageKey + ':muted') === '1';
+let muted = localStorage.getItem(storageKey + ':muted') === '1';
 function tone(f, d, type = 'sine', v = 0.12, f2) {
   if (muted) return;
   try {
@@ -358,21 +155,8 @@ const sfx = {
   end:     () => seq([784, 659, 523, 659, 784, 1047], 0.11, 'triangle', 0.1),
 };
 function setMuted(m) {
-  muted = m; localStorage.setItem(C.storageKey + ':muted', m ? '1' : '0');
+  muted = m; localStorage.setItem(storageKey + ':muted', m ? '1' : '0');
   $('#muteBtn').textContent = m ? '🔇' : '🔊';
-}
-
-// ── Leaderboard storage ─────────────────────────────────────
-function loadScores() {
-  try { return JSON.parse(localStorage.getItem(C.storageKey + ':scores')) || []; } catch (_) { return []; }
-}
-function saveScores(list) { localStorage.setItem(C.storageKey + ':scores', JSON.stringify(list.slice(0, 5000))); }
-function sorted(list) { return [...list].sort((a, b) => b.score - a.score || a.ts - b.ts); }
-function makeCode() {
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let s = '';
-  for (let i = 0; i < 5; i++) s += A[(Math.random() * A.length) | 0];
-  return 'JW-' + s;
 }
 
 // ── Game state ──────────────────────────────────────────────
@@ -412,36 +196,6 @@ addEventListener('keydown', (e) => {
   if ((e.key === ' ' || e.key === 'Enter') && state === 'menu' && !$('#start').hidden) { e.preventDefault(); startGame(); }
 });
 addEventListener('keyup', (e) => { keys[e.key] = false; });
-
-// ── Flow ────────────────────────────────────────────────────
-const screens = ['#start', '#over', '#boardScreen', '#admin'];
-function show(id) { screens.forEach((s) => { $(s).hidden = s !== id; }); }
-
-function startGame() {
-  G = newGame();
-  particles = []; floats = [];
-  state = 'countdown'; countdown = 3.0;
-  show(null);
-  $('#hud').hidden = false;
-  updateHud(true);
-  sfx.count();
-}
-
-function endGame(reason) {
-  if (state !== 'play') return;
-  state = 'over';
-  G.endReason = reason;
-  G.code = makeCode();
-  sfx.end();
-  setTimeout(showResults, 700);
-}
-
-function goMenu() {
-  state = 'menu'; G = null;
-  $('#hud').hidden = true;
-  renderBest();
-  show('#start');
-}
 
 // ── Update ──────────────────────────────────────────────────
 function addBurst(x, y, color, n = 14) {
@@ -591,7 +345,7 @@ function render() {
   if (G && G.shake > 0) ctx.translate(rand(-1, 1) * 8 * G.shake / 0.35, rand(-1, 1) * 8 * G.shake / 0.35);
 
   if (G && state !== 'menu') {
-    drawBackground(time, G.prevRegion, G.region, G.regionBlend, G.scroll);
+    drawBackground(ctx, view, bubbles, time, G.prevRegion, G.region, G.regionBlend, G.scroll);
     for (const e of G.entities) {
       if (e.type === 'stamp') drawStamp(ctx, e, time);
       else if (e.type === 'star') drawStar(ctx, e, time);
@@ -601,7 +355,7 @@ function render() {
     const blink = G.inv > 0 && Math.floor(G.inv * 12) % 2 === 0;
     if (!blink) drawJulia(ctx, juliaX(), G.jy, s, G.tilt, time, G.inv > 0.9);
   } else {
-    drawBackground(time, menuPrev, menuRegion, menuBlend, time * 60);
+    drawBackground(ctx, view, bubbles, time, menuPrev, menuRegion, menuBlend, time * 60);
   }
 
   for (const p of particles) {
@@ -647,37 +401,7 @@ function render() {
   ctx.restore();
 }
 
-// hero (start screen)
-const hero = $('#hero'), hctx = hero.getContext('2d');
-hero.width = 640; hero.height = 280;
-function renderHero() {
-  if ($('#start').hidden) return;
-  const g = hctx, w = hero.width, h = hero.height;
-  g.clearRect(0, 0, w, h);
-  // little globe
-  const gx = w * 0.72, gy = h * 0.48, gr = h * 0.3;
-  g.save();
-  g.beginPath(); g.arc(gx, gy, gr, 0, Math.PI * 2); g.fillStyle = '#BEE3FF'; g.fill(); g.clip();
-  g.fillStyle = '#00C16E';
-  const sp = time * 30;
-  [[-0.5, -0.3, 0.35, 0.25], [0.1, 0.1, 0.3, 0.4], [0.55, -0.4, 0.4, 0.22], [1.2, 0.2, 0.3, 0.3], [1.7, -0.2, 0.35, 0.3]].forEach(([x, y, a, b]) => {
-    const px = gx + ((x * gr + sp) % (gr * 2.6)) - gr * 1.1;
-    g.beginPath(); g.ellipse(px, gy + y * gr, a * gr, b * gr, 0.4, 0, Math.PI * 2); g.fill();
-  });
-  g.restore();
-  g.lineWidth = 6; g.strokeStyle = '#037EF3';
-  g.beginPath(); g.arc(gx, gy, gr, 0, Math.PI * 2); g.stroke();
-  // orbit + Julia
-  const a = time * 1.2;
-  const jx = w * 0.36 + Math.sin(a) * w * 0.05, jy = h * 0.52 + Math.cos(a * 1.3) * h * 0.08;
-  drawJulia(g, jx, jy, h * 0.34, Math.sin(a * 1.3) * -0.18, time);
-  // bubbles
-  g.fillStyle = 'rgba(3,126,243,.35)';
-  for (let i = 0; i < 4; i++) {
-    const t2 = (time * 0.6 + i / 4) % 1;
-    g.beginPath(); g.arc(jx + h * 0.4 + i * 6, jy - h * 0.1 - t2 * h * 0.4, 5 + i * 2, 0, Math.PI * 2); g.fill();
-  }
-}
+
 
 // ── HUD ─────────────────────────────────────────────────────
 let lastHud = '';
@@ -695,7 +419,48 @@ function updateHud(force) {
   bar.classList.toggle('low', remaining < 10);
 }
 
-// ── Results & leaderboard UI ────────────────────────────────
+// ── Screens & flow ──────────────────────────────────────────
+const screens = ['#register', '#start', '#over', '#boardScreen'];
+function show(id) {
+  screens.forEach((s) => { $(s).hidden = s !== id; });
+  if (id) $(id).scrollTop = 0;
+  refreshLiveBoard();
+}
+
+let pendingGame = null;   // promise of the server's gameId for this round
+
+function startGame() {
+  if (!api.player()) return show('#register');
+  G = newGame();
+  particles = []; floats = [];
+  state = 'countdown'; countdown = 3.0;
+  show(null);
+  $('#hud').hidden = false;
+  updateHud(true);
+  sfx.count();
+  // Ask the server for a round id while the countdown runs.
+  pendingGame = api.start().then((r) => (r.ok ? r.gameId : null));
+}
+
+function endGame(reason) {
+  if (state !== 'play') return;
+  state = 'over';
+  G.endReason = reason;
+  sfx.end();
+  const result = { score: G.score, countries: G.visited.size, stamps: G.stamps };
+  const submitted = pendingGame.then((gameId) => api.submit(gameId, result));
+  setTimeout(() => showResults(submitted), 700);
+}
+
+function goMenu() {
+  state = 'menu'; G = null;
+  $('#hud').hidden = true;
+  if (!api.player()) return show('#register');
+  renderPlayer();
+  show('#start');
+}
+
+// ── Leaderboard ─────────────────────────────────────────────
 const flagCache = {};
 function flagDataUrl(name) {
   if (flagCache[name]) return flagCache[name];
@@ -709,38 +474,40 @@ function flagDataUrl(name) {
 
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-function renderBoard(el, highlightCode) {
-  const top = sorted(loadScores()).slice(0, C.leaderboardSize);
+let lastBoard = null;
+function renderBoard(el, board) {
+  if (!board || !board.ok) {
+    if (!el.children.length) el.innerHTML = '<li class="empty">Can\'t reach the leaderboard right now.</li>';
+    return;
+  }
+  const top = board.top.slice(0, C.leaderboardSize);
   if (!top.length) { el.innerHTML = '<li class="empty">No scores yet. Be the first!</li>'; return; }
   el.innerHTML = top.map((s) =>
-    `<li class="${s.code === highlightCode ? 'me' : ''}"><span class="n">${esc(s.name)}</span><span class="c">${s.countries} 🌍</span><span class="s">${s.score}</span></li>`
+    `<li class="${api.isMe(s) ? 'me' : ''}"><span class="n">${esc(s.username)}</span><span class="c">${s.countries} 🌍</span><span class="s">${s.score}</span></li>`
   ).join('');
 }
 
-function renderBest() {
-  const best = sorted(loadScores())[0];
-  $('#bestLine').textContent = best ? `🏆 Score to beat: ${best.score} by ${best.name}` : 'Be the first on the leaderboard!';
+function renderBest(board) {
+  const best = board && board.ok && board.top[0];
+  $('#bestLine').textContent = best ? `🏆 Score to beat: ${best.score} by ${best.username}` : 'Be the first on the leaderboard!';
+  if (board && board.ok) $('#boardMeta').textContent = `${board.players} player${board.players === 1 ? '' : 's'} registered · updates live`;
 }
 
-function signupUrl(entry) {
-  return C.signupUrl.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(entry[k] ?? ''));
+async function refreshLiveBoard() {
+  const visible = ['#start', '#over', '#boardScreen'].some((s) => !$(s).hidden);
+  if (!visible || document.hidden) return;
+  const board = await api.leaderboard();
+  if (board.ok) lastBoard = board;
+  renderBest(lastBoard);
+  if (!$('#boardScreen').hidden) renderBoard($('#fullBoard'), board.ok ? board : lastBoard);
+  if (!$('#over').hidden && !submitting) renderBoard($('#overBoard'), board.ok ? board : lastBoard);
 }
+setInterval(refreshLiveBoard, Math.max(3, C.leaderboardRefreshSeconds) * 1000);
+document.addEventListener('visibilitychange', refreshLiveBoard);
 
-function showSignup(entry, rank) {
-  const url = signupUrl(entry);
-  $('#rankLine').textContent = rank ? (rank === 1 ? '🥇 You\'re #1 on the leaderboard!' : `You're #${rank} on the leaderboard!`) : '';
-  $('#codeText').textContent = entry.code;
-  $('#signupLink').href = url;
-  try {
-    const qr = qrcode(0, 'M');
-    qr.addData(url); qr.make();
-    $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-  } catch (_) { $('#qr').hidden = true; }
-  $('#nameForm').hidden = true;
-  $('#signup').hidden = false;
-}
-
-function showResults() {
+// ── Results ─────────────────────────────────────────────────
+let submitting = false;
+async function showResults(submitted) {
   const g = G;
   $('#hud').hidden = true;
   $('#overTitle').textContent = g.endReason === 'lives' ? 'Too much plastic! 🥤' : 'Time\'s up! What a trip 🌍';
@@ -748,71 +515,125 @@ function showResults() {
   const n = g.visited.size;
   $('#overStats').textContent = `${n} ${n === 1 ? 'country' : 'countries'} visited · ${g.stamps} stamps${g.stars ? ` · ${g.stars} ⭐` : ''}`;
   $('#chips').innerHTML = [...g.visited.keys()].map((c) => `<span class="chip"><img alt="" src="${flagDataUrl(c)}">${esc(c)}</span>`).join('');
-  $('#nameForm').hidden = false;
-  $('#signup').hidden = true;
-  $('#nameInput').value = '';
-  renderBoard($('#overBoard'));
+  $('#rankLine').textContent = 'Saving your score…';
+  $('#rankLine').className = 'rank';
+  submitting = true;
   show('#over');
-  armKiosk();
+
+  const r = await submitted;
+  submitting = false;
+  if (r.ok) {
+    const where = r.rank ? `#${r.rank} of ${r.players}` : '';
+    if (!r.best) $('#rankLine').textContent = 'Collect stamps to get on the leaderboard!';
+    else if (r.improved && r.rank === 1) $('#rankLine').textContent = '🥇 New high score! You\'re #1!';
+    else if (r.improved) $('#rankLine').textContent = `🎉 New personal best! You're ${where}`;
+    else $('#rankLine').textContent = `Your best is ${r.best}${where ? ` (${where})` : ''}. Beat it!`;
+    lastBoard = { ok: true, players: r.players, top: r.top };
+    renderBoard($('#overBoard'), lastBoard);
+    renderBest(lastBoard);
+  } else {
+    $('#rankLine').className = 'rank warn';
+    $('#rankLine').textContent = r.error === 'not_registered'
+      ? 'Please register again to save scores.'
+      : 'Couldn\'t save this score (no connection?). Try another round!';
+    if (r.error === 'not_registered') api.signOut();
+    refreshLiveBoard();
+  }
 }
 
-function currentEntry(name) {
-  return { name, score: G.score, countries: G.visited.size, code: G.code, ts: Date.now() };
+// ── Registration ────────────────────────────────────────────
+const regErrors = {
+  invalid_username: 'Usernames are 2 to 18 letters, numbers, spaces, dots, dashes or underscores.',
+  invalid_phone: 'Please enter a valid phone number, with country code (e.g. +351…).',
+  consent_required: 'Please tick the box so we can contact you about your exchange.',
+  username_taken: 'That username is taken. Try another one!',
+  phone_registered: 'This number is already registered with another username. Use that username to sign in.',
+  network: 'No connection. Check your internet and try again.',
+  server_error: 'Something went wrong on our side. Please try again.',
+};
+function regError(code) {
+  $('#regError').textContent = regErrors[code] || regErrors.server_error;
+  $('#regError').hidden = false;
 }
 
-$('#nameForm').addEventListener('submit', (e) => {
+$('#regForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const name = $('#nameInput').value.trim().replace(/\s+/g, ' ').slice(0, 18);
-  if (!name) return;
-  const entry = currentEntry(name);
-  const list = loadScores(); list.push(entry); saveScores(list);
-  const rank = sorted(list).findIndex((s) => s.code === entry.code) + 1;
-  $('#nameInput').blur();
-  renderBoard($('#overBoard'), entry.code);
-  showSignup(entry, rank);
+  $('#regError').hidden = true;
+  const username = $('#regUser').value.replace(/\s+/g, ' ').trim();
+  const phone = $('#regPhone').value.trim();
+  const consent = $('#regConsent').checked;
+  if (username.length < 2 || !/^[\p{L}\p{N} ._-]+$/u.test(username)) return regError('invalid_username');
+  if (!/^\+?\d{7,15}$/.test(phone.replace(/[\s\-().]/g, '').replace(/^00/, '+'))) return regError('invalid_phone');
+  if (!consent) return regError('consent_required');
+  const btn = $('#regBtn');
+  btn.disabled = true; btn.textContent = 'Signing you up…';
+  const r = await api.register(username, phone, consent);
+  btn.disabled = false; btn.textContent = 'Let\'s swim! 🐬';
+  if (!r.ok) return regError(r.error);
+  $('#regForm').reset();
+  goMenu();
 });
-$('#skipBtn').addEventListener('click', () => showSignup(currentEntry(''), 0));
 
-// ── Kiosk auto-reset ────────────────────────────────────────
-let kioskTimer = null;
-function armKiosk() {
-  clearTimeout(kioskTimer);
-  if (!C.kioskResetSeconds || state !== 'over') return;
-  kioskTimer = setTimeout(() => { if (state === 'over') goMenu(); }, C.kioskResetSeconds * 1000);
+function renderPlayer() {
+  const p = api.player();
+  if (!p) return;
+  $('#whoName').textContent = p.username;
+  $('#whoBest').textContent = p.best ? ` · best ${p.best}` : '';
 }
-['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => { if (state === 'over') armKiosk(); }));
 
-// ── Admin ───────────────────────────────────────────────────
-function openAdmin() {
-  const list = loadScores();
-  $('#adminInfo').textContent = `${list.length} saved score${list.length === 1 ? '' : 's'} on this device.`;
-  show('#admin');
-}
-$('#exportBtn').addEventListener('click', () => {
-  const rows = [['rank', 'name', 'score', 'countries', 'code', 'time']];
-  sorted(loadScores()).forEach((s, i) => rows.push([i + 1, s.name, s.score, s.countries, s.code, new Date(s.ts).toISOString()]));
-  const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  a.download = `julia-scores-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-});
-$('#resetBtn').addEventListener('click', () => {
-  if (confirm('Delete every saved score on this device? Download the CSV first if you need it.')) {
-    saveScores([]); openAdmin();
+$('#switchBtn').addEventListener('click', () => {
+  if (confirm('Switch player? You can sign back in with the same username and phone number.')) {
+    api.signOut(); goMenu();
   }
 });
 
-// ── Wire up buttons ─────────────────────────────────────────
+// ── Hero animation on the cards ─────────────────────────────
+function renderHero() {
+  const hero = document.querySelector('.screen:not([hidden]) .hero');
+  if (!hero) return;
+  const g = hero.getContext('2d'), w = hero.width, h = hero.height;
+  g.clearRect(0, 0, w, h);
+  const gx = w * 0.72, gy = h * 0.5, gr = h * 0.36;
+  g.save();
+  g.beginPath(); g.arc(gx, gy, gr, 0, Math.PI * 2); g.fillStyle = '#BEE3FF'; g.fill(); g.clip();
+  g.fillStyle = '#00C16E';
+  const sp = time * 30;
+  [[-0.5, -0.3, 0.35, 0.25], [0.1, 0.1, 0.3, 0.4], [0.55, -0.4, 0.4, 0.22], [1.2, 0.2, 0.3, 0.3], [1.7, -0.2, 0.35, 0.3]].forEach(([x, y, a, b]) => {
+    const px = gx + ((x * gr + sp) % (gr * 2.6)) - gr * 1.1;
+    g.beginPath(); g.ellipse(px, gy + y * gr, a * gr, b * gr, 0.4, 0, Math.PI * 2); g.fill();
+  });
+  g.restore();
+  g.lineWidth = 6; g.strokeStyle = '#037EF3';
+  g.beginPath(); g.arc(gx, gy, gr, 0, Math.PI * 2); g.stroke();
+  const a = time * 1.2;
+  const jx = w * 0.36 + Math.sin(a) * w * 0.05, jy = h * 0.52 + Math.cos(a * 1.3) * h * 0.08;
+  drawJulia(g, jx, jy, h * 0.36, Math.sin(a * 1.3) * -0.18, time);
+  g.fillStyle = 'rgba(3,126,243,.35)';
+  for (let i = 0; i < 4; i++) {
+    const t2 = (time * 0.6 + i / 4) % 1;
+    g.beginPath(); g.arc(jx + h * 0.42 + i * 6, jy - h * 0.1 - t2 * h * 0.4, 5 + i * 2, 0, Math.PI * 2); g.fill();
+  }
+}
+
+// ── Wire up ─────────────────────────────────────────────────
 $('#eventName').textContent = C.eventName;
+$('#consentText').textContent = C.consentText;
+$('#regPhone').placeholder = C.phonePlaceholder;
+if (C.privacyUrl) { $('#privacyLink').href = C.privacyUrl; $('#privacyLink').hidden = false; }
+if (C.signupUrl) { $('#signupLink').href = C.signupUrl; $('#signupLink').textContent = C.signupLabel || 'Explore exchanges'; $('#signupLink').hidden = false; }
+$('#demoNote').hidden = !api.demo;
 $('#playBtn').addEventListener('click', startGame);
 $('#againBtn').addEventListener('click', startGame);
-$('#boardBtn').addEventListener('click', () => { renderBoard($('#fullBoard')); show('#boardScreen'); });
+$('#boardBtn').addEventListener('click', () => { renderBoard($('#fullBoard'), lastBoard); show('#boardScreen'); });
 document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', goMenu));
 $('#muteBtn').addEventListener('click', () => setMuted(!muted));
-if (params.has('admin')) { $('#adminBtn').hidden = false; $('#adminBtn').addEventListener('click', openAdmin); }
 setMuted(muted);
-renderBest();
+brandReady.then(() => {
+  document.querySelectorAll('[data-brand="logo"]').forEach((img) => {
+    if (brand.logo) { img.src = brand.logo.src; img.closest('.brandbar').classList.add('has-logo'); }
+  });
+});
+goMenu();
 
 // ── Main loop ───────────────────────────────────────────────
 let last = performance.now();

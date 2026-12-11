@@ -57,7 +57,7 @@ html, body {
 }
 @keyframes pop { from { transform: scale(.92); opacity: 0; } }
 
-#hero { width: 100%; max-width: 320px; height: auto; aspect-ratio: 320/140; display: block; margin: -6px auto 0; }
+.hero { width: 100%; max-width: 320px; height: auto; aspect-ratio: 640/240; display: block; margin: 0 auto; }
 .eyebrow { margin: 4px 0 0; color: var(--blue); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
 h1 { margin: 4px 0 8px; font-size: clamp(30px, 8vw, 42px); line-height: 1.05; color: var(--navy); font-weight: 900; }
 h1 span { color: var(--blue); }
@@ -123,3 +123,37 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 .board li.me { outline: 3px solid var(--sun); }
 .board .empty { justify-content: center; color: var(--muted); }
 .board .empty::before { display: none; }
+
+/* ── Branding ── */
+.brandbar { display: flex; justify-content: center; align-items: center; height: 30px; }
+.brandbar .logo { display: none; height: 30px; width: auto; }
+.brandbar.has-logo .logo { display: block; }
+.brandbar.has-logo .logo-text { display: none; }
+.logo-text { font-weight: 900; font-size: 22px; letter-spacing: .02em; color: var(--blue); }
+
+/* ── Registration ── */
+.reg-form { text-align: left; display: grid; gap: 12px; margin-top: 4px; }
+.reg-form label { font-weight: 800; color: var(--navy); font-size: 14px; display: grid; gap: 6px; }
+.reg-form input[type=text], .reg-form input:not([type]), .reg-form input[type=tel] {
+  font: 700 18px var(--font); padding: 13px 14px; border-radius: 14px; border: 2px solid #D5E3F5;
+  outline: none; width: 100%; user-select: text; -webkit-user-select: text; color: var(--ink);
+}
+.reg-form input:focus { border-color: var(--blue); }
+.reg-form .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; color: var(--muted); line-height: 1.4; }
+.reg-form .check input { width: 22px; height: 22px; flex: 0 0 auto; margin: 0; accent-color: var(--blue); }
+.reg-form .check a { color: var(--blue); font-weight: 700; }
+.reg-form .btn:disabled { opacity: .7; }
+.error { margin: 0; padding: 10px 12px; border-radius: 12px; background: #FFECE8; color: #B4301A; font-weight: 700; font-size: 14px; }
+.hint.small { font-size: 12.5px; margin: 0; text-align: center; }
+
+.player { margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+.player b { color: var(--navy); }
+.rank { min-height: 1.3em; }
+.rank.warn { font-size: 16px; color: #B4301A; }
+.board-title { margin: 14px 0 0; color: var(--navy); text-align: left; font-size: 16px; }
+.btn.wide { width: 100%; margin-top: 14px; }
+
+.demo-note {
+  position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  background: rgba(11,37,69,.75); color: #fff; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 99px; pointer-events: none; white-space: nowrap;
+}

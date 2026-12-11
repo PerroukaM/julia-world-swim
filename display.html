@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#037EF3">
+  <title>Julia's World Swim · Stand screen</title>
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="display.css">
+</head>
+<body class="display">
+  <canvas id="bg"></canvas>
+  <main class="stand">
+    <section class="panel join">
+      <div class="brandbar"><img class="logo" alt="AIESEC" data-brand="logo"><span class="logo-text">AIESEC</span></div>
+      <h1>Julia's <span>World Swim</span></h1>
+      <p class="call">Scan, play &amp; <b>top the leaderboard</b></p>
+      <div id="qr" class="big-qr" aria-label="QR code to open the game"></div>
+      <p id="gameUrl" class="url"></p>
+      <p class="perk">✈️ Top players get <b>priority</b> for an AIESEC exchange</p>
+    </section>
+    <section class="panel live">
+      <header>
+        <h2>🏆 Live leaderboard</h2>
+        <span class="pulse" id="status">LIVE</span>
+      </header>
+      <ol id="board" class="board big"></ol>
+      <p id="meta" class="meta"></p>
+    </section>
+  </main>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="config.js"></script>
+  <script src="art.js"></script>
+  <script src="api.js"></script>
+  <script src="display.js"></script>
+</body>
+</html>

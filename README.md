@@ -1,54 +1,56 @@
 # Julia's World Swim 🐬🌍
 
-A 60-second stand game for AIESEC. Julia the dolphin swims through five oceans
-(Atlantic → Mediterranean → North Sea & Baltic → Indian → Pacific). Players
-collect country flag stamps, dodge plastic, and finish on a results screen with:
+AIESEC stand game. Students **scan a QR code**, **register** with a username and phone
+number, then help Julia the dolphin swim the world's oceans for 60 seconds: collect country
+flag stamps and dodge plastic. Their best score goes on a **live leaderboard** shown on the stand
+screen, and the top players get priority for an exchange.
 
-- a **leaderboard** (name, score, countries visited)
-- a **QR code + "Sign up now" button** that opens your signup page with the
-  player's `score` and a unique **code** (e.g. `JW-7KQ3P`) attached
-- the code is also stored with the score, so the team can check which signups
-  were top players and **give them priority**
+| Page | For |
+|---|---|
+| `index.html` | Students' phones: register → play → see their rank |
+| `display.html` | Stand TV/laptop/tablet: big QR code + live leaderboard |
 
-Plain HTML/CSS/JS with no build step and no internet needed during play
-(only the signup link needs a connection).
+## Setup checklist
 
-## Run it
+1. **Hosting**: the repo deploys itself to GitHub Pages (see below).
+2. **Live leaderboard**: follow [`backend/SETUP.md`](backend/SETUP.md) (Google Sheet, about 10 min)
+   and paste the URL into `config.js` → `apiUrl`. Until then the game runs in **demo mode**
+   (scores stay on each phone, nothing is sent anywhere).
+3. **Artwork**: add to `assets/` (missing files fall back to the built-in drawings):
+   - `assets/julia.png`: Julia **facing right**, transparent background, about 600 px wide
+   - `assets/logo.png`: AIESEC logo for a white background
+   - `assets/favicon.png`: browser tab icon (a drawn Julia is there for now)
+4. **Settings** in `config.js`: event name, phone placeholder for your country, consent text,
+   privacy notice link, round length.
+5. At the stand, open `https://<your-site>/display.html` full screen (F11).
 
-Open `index.html` in a browser, or serve the folder:
+## Hosting on GitHub Pages
+
+The workflow in `.github/workflows/pages.yml` publishes the site on every push to `main`.
+One-time: repo **Settings → Pages → Source: GitHub Actions**.
+Your game is then at `https://<user>.github.io/<repo>/` and the stand screen at `…/display.html`.
+
+## Local testing
 
 ```bash
-python3 -m http.server 8000
+node tools/dev-server.js
 ```
 
-To host it for players' phones, drop the folder on any static host
-(GitHub Pages, Netlify Drop, Cloudflare Pages).
-
-## Set up for your stand: `config.js`
-
-| Setting | What it does |
-|---|---|
-| `signupUrl` | Where the QR/button goes. `{score}`, `{code}`, `{name}`, `{countries}` are filled in. With a Google Form, use its "Get pre-filled link" to find the `entry.XXXX` ids. |
-| `eventName` | Small line above the title |
-| `gameSeconds`, `lives` | Difficulty / round length |
-| `kioskResetSeconds` | Results screen returns to the start after this idle time (tablet mode) |
-
-## At the stand
-
-- **Admin:** open `index.html?admin` for an Admin button. Use it to download all scores as CSV
-  (rank, name, score, countries, code, time) or to reset the leaderboard.
-- **Quick demo round:** `index.html?seconds=15`
-- Scores are saved **on each device** (localStorage). If you use one tablet,
-  that tablet holds the leaderboard. If players use their own phones, each phone
-  has its own leaderboard; the code in the signup form is then how you rank people.
-- Controls: drag/touch up and down, mouse, or arrow keys / W-S.
+- Game: http://localhost:8080/?api=/api (runs the real `backend/Code.gs` against an in-memory sheet)
+- Stand screen: http://localhost:8080/display.html?api=/api
+- Short rounds for testing: add `&seconds=10`
+- `?api=` only works on localhost, so nobody can redirect registrations on the live site.
 
 ## Files
 
 ```
-index.html   screens and markup
-style.css    look and layout (AIESEC blue, mobile-first)
-game.js      game, drawing, sound, leaderboard, QR
-config.js    stand settings
-vendor/qrcode.js   QR generator (qrcode-generator, MIT)
+index.html, game.js     player app (registration, game, results)
+display.html/.js/.css   stand screen
+art.js                  shared drawings: Julia, flags, ocean
+api.js                  talks to the backend (or demo mode)
+config.js               ← your settings
+style.css               look and layout
+backend/Code.gs         Google Apps Script backend
+tools/dev-server.js     local server with a fake Google Sheet
+vendor/qrcode.js        QR generator (qrcode-generator, MIT)
 ```
