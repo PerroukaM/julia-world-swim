@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#037EF3">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Julia's World Swim</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" aria-label="Game area"></canvas>
+
+    <!-- In-game HUD -->
+    <div id="hud" hidden>
+      <div class="hud-left">
+        <div class="hud-score"><span id="score">0</span><small id="mult"></small></div>
+        <div id="hearts" class="hearts"></div>
+      </div>
+      <div class="hud-right">
+        <div class="timer"><div id="timerbar"></div></div>
+        <button id="muteBtn" class="icon-btn" aria-label="Toggle sound">🔊</button>
+      </div>
+    </div>
+
+    <!-- Start -->
+    <section id="start" class="screen">
+      <div class="card">
+        <canvas id="hero" width="320" height="140"></canvas>
+        <p class="eyebrow" id="eventName"></p>
+        <h1>Julia's <span>World Swim</span></h1>
+        <p class="lead">Help Julia swim the world's oceans! Collect <b>country stamps</b>, dodge the <b>plastic</b>, and beat today's high score.</p>
+        <ul class="howto">
+          <li><span>👆</span>Drag up &amp; down to swim</li>
+          <li><span>🌍</span>Stamps = points, new countries = bonus</li>
+          <li><span>⭐</span>Grab the golden star for +50</li>
+          <li><span>🥤</span>Hit trash and you lose a heart</li>
+        </ul>
+        <button id="playBtn" class="btn big">Play</button>
+        <div class="row">
+          <button id="boardBtn" class="btn ghost">🏆 Leaderboard</button>
+          <button id="adminBtn" class="btn ghost" hidden>⚙️ Admin</button>
+        </div>
+        <p class="best" id="bestLine"></p>
+      </div>
+    </section>
+
+    <!-- Game over -->
+    <section id="over" class="screen" hidden>
+      <div class="card">
+        <p class="eyebrow" id="overTitle"></p>
+        <div class="final"><span id="finalScore">0</span><small>points</small></div>
+        <p id="overStats" class="stats"></p>
+        <div id="chips" class="chips"></div>
+
+        <form id="nameForm" class="name-form">
+          <label for="nameInput">Put your name on the leaderboard</label>
+          <div class="row">
+            <input id="nameInput" maxlength="18" autocomplete="off" placeholder="Your first name" required>
+            <button class="btn" type="submit">Save</button>
+          </div>
+          <button type="button" id="skipBtn" class="link">Skip</button>
+        </form>
+
+        <div id="signup" class="signup" hidden>
+          <p id="rankLine" class="rank"></p>
+          <div class="qr-wrap">
+            <div id="qr" class="qr"></div>
+            <div class="qr-text">
+              <h3>Your adventure doesn't stop here ✈️</h3>
+              <p>Scan to sign up for an AIESEC exchange. Your score code gets you <b>priority</b>.</p>
+              <p class="code">Code <b id="codeText"></b></p>
+              <a id="signupLink" class="btn" target="_blank" rel="noopener">Sign up now</a>
+            </div>
+          </div>
+        </div>
+
+        <ol id="overBoard" class="board"></ol>
+        <button id="againBtn" class="btn big">Play again</button>
+      </div>
+    </section>
+
+    <!-- Leaderboard -->
+    <section id="boardScreen" class="screen" hidden>
+      <div class="card">
+        <h2>🏆 Today's top swimmers</h2>
+        <ol id="fullBoard" class="board"></ol>
+        <button class="btn back">Back</button>
+      </div>
+    </section>
+
+    <!-- Admin -->
+    <section id="admin" class="screen" hidden>
+      <div class="card">
+        <h2>⚙️ Stand admin</h2>
+        <p id="adminInfo"></p>
+        <div class="row">
+          <button id="exportBtn" class="btn">Download CSV</button>
+          <button id="resetBtn" class="btn danger">Reset leaderboard</button>
+        </div>
+        <p class="hint">The CSV has every saved score with its code and time, so you can check codes that come in through signups.</p>
+        <button class="btn ghost back">Back</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="config.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
