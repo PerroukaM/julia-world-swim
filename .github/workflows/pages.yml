@@ -26,6 +26,8 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html display.html admin.html *.js *.css assets vendor _site/
+          # Give every deploy its own version so browsers never run stale files
+          sed -i "s/__V__/${GITHUB_SHA::7}/g" _site/*.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deployment

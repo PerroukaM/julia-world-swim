@@ -251,8 +251,8 @@ const api = {
     try {
       const [top, players] = await Promise.all([topScores(), count('usernames')]);
       return { ok: true, top, players };
-    } catch (_) {
-      return { ok: false, error: 'network' };
+    } catch (e) {
+      return { ok: false, error: e.code || 'network' };
     }
   },
 

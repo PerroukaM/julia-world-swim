@@ -37,7 +37,7 @@ async function refresh() {
   const board = await api.leaderboard();
   $('#status').classList.toggle('off', !board.ok);
   $('#status').textContent = board.ok ? 'LIVE' : 'OFFLINE';
-  if (!board.ok) return;
+  if (!board.ok) { $('#meta').textContent = `Can't reach the leaderboard (${board.error}). Retrying…`; return; }
   const top = board.top.slice(0, C.leaderboardSize);
   const now = Object.fromEntries(top.map((s) => [s.username, s.score]));
   $('#board').innerHTML = top.length
