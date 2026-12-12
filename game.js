@@ -42,7 +42,7 @@ resize();
 const playTop = () => H * 0.13;
 const playBot = () => H * 0.9;
 const juliaSize = () => clamp(U * 0.95, 30, 70);
-const juliaX = () => Math.max(W * 0.2, juliaSize() * 1.9);  // room for the tail
+const juliaX = () => Math.max(W * 0.2, juliaSize() * 2.45);  // room for the tail
 
 // ── Drawing: stamps, trash, star ────────────────────────────
 
