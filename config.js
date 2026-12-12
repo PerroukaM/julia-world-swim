@@ -6,8 +6,8 @@ window.JULIA_CONFIG = {
   // Firebase console → Project settings → Your apps → Web app.
   // Leave empty for demo mode: scores stay on each device, no phone numbers are sent.
   firebase: {
-    apiKey: "",
-    projectId: "",
+    apiKey: "AIzaSyBdAVfz8qaZEfo2nyr1JLrU4o1myX_a7XA",
+    projectId: "julia-world-swim",
   },
 
   // Public address of the game. The stand screen (display.html) turns it into the QR code.
