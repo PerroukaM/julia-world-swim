@@ -72,6 +72,3 @@ vendor/qrcode.js        QR generator (qrcode-generator, MIT)
 ```
 
 Flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT).
-
-```
-```
