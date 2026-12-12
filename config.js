@@ -30,8 +30,8 @@ window.JULIA_CONFIG = {
 
   // Signup buttons on the results screen. Replace with your own signup pages if you have them.
   signupLinks: [
-    { label: "Global Volunteer", sub: "Volunteer abroad · 6–8 weeks", url: "https://aiesec.org/global-volunteer", color: "#F85A40" },
-    { label: "Global Talent", sub: "Professional internship abroad", url: "https://aiesec.org/global-talent", color: "#0CB9C1" },
+    { label: "Global Volunteer", sub: "Volunteer abroad · 6–8 weeks", url: "https://aiesec.gr/global-volunteer", color: "#F85A40" },
+    { label: "Global Talent", sub: "Professional internship abroad", url: "https://aiesec.gr/global-talent", color: "#0CB9C1" },
   ],
 
   lives: 3,
