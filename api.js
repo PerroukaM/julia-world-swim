@@ -1,104 +1,248 @@
-// Talks to the Google Apps Script backend (see backend/SETUP.md).
-// With no apiUrl configured it runs in demo mode: everything stays on this device.
+// Talks to Firebase (Authentication + Firestore) over their REST APIs. See firebase/SETUP.md.
+// With no Firebase project configured it runs in demo mode: everything stays on this device.
 (() => {
 'use strict';
 const C = window.JULIA_CONFIG || {};
-let apiUrl = C.apiUrl || '';
-// Local testing only: ?api=/api points at tools/dev-server.js. Never honoured on a real
-// domain, so nobody can send a link that sends registrations somewhere else.
-const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
-const override = new URLSearchParams(location.search).get('api');
-if (isLocal && override) apiUrl = override;
+const params = new URLSearchParams(location.search);
+const fb = C.firebase || {};
 
-const KEY = 'julia-world-swim';
+// Local testing only: ?emulator uses the Firebase emulators on this machine.
+// Never honoured on a real domain.
+const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+const emu = isLocal && params.has('emulator');
+const projectId = emu ? 'demo-julia' : fb.projectId;
+const apiKey = emu ? 'demo-key' : fb.apiKey;
+const AUTH = emu ? 'http://localhost:9099/identitytoolkit.googleapis.com/v1' : 'https://identitytoolkit.googleapis.com/v1';
+const TOKEN = emu ? 'http://localhost:9099/securetoken.googleapis.com/v1' : 'https://securetoken.googleapis.com/v1';
+const FS = emu ? 'http://localhost:8085' : 'https://firestore.googleapis.com';
+const DB = `projects/${projectId}/databases/(default)`;
+const DOCS = `${FS}/v1/${DB}/documents`;
+
+const KEY = 'julia-world-swim' + (emu ? '-emu' : '');
 const store = {
   get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`${KEY}:${k}`)) ?? d; } catch (_) { return d; } },
   set: (k, v) => localStorage.setItem(`${KEY}:${k}`, JSON.stringify(v)),
   del: (k) => localStorage.removeItem(`${KEY}:${k}`),
 };
 
-async function call(payload, { retries = 2 } = {}) {
+// ── HTTP ────────────────────────────────────────────────────
+class ApiError extends Error {
+  constructor(code, status) { super(code); this.code = code; this.status = status; }
+}
+async function http(url, { method = 'GET', body, token, form } = {}, retries = 2) {
   for (let attempt = 0; ; attempt++) {
+    let res;
     try {
-      // text/plain keeps this a "simple" request: Apps Script can't answer CORS preflights.
-      const res = await fetch(apiUrl, {
-        method: 'POST', redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload),
-      });
-      return await res.json();
-    } catch (err) {
-      if (attempt >= retries) return { ok: false, error: 'network' };
-      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      const headers = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      else if (body) headers['Content-Type'] = 'application/json';
+      res = await fetch(url, { method, headers, body: form ? new URLSearchParams(form) : body ? JSON.stringify(body) : undefined });
+    } catch (_) {
+      if (attempt >= retries) throw new ApiError('network');
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+      continue;
     }
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+    const err = Array.isArray(data) ? data[0]?.error : data.error;
+    throw new ApiError(err?.status || err?.message || `http_${res.status}`, res.status);
   }
 }
 
-// ── Demo mode (no backend) ──────────────────────────────────
+// ── Firestore values ────────────────────────────────────────
+function enc(v) {
+  if (typeof v === 'string') return { stringValue: v };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (Number.isInteger(v)) return { integerValue: String(v) };
+  if (typeof v === 'number') return { doubleValue: v };
+  if (v === null) return { nullValue: null };
+  throw new Error('unsupported value');
+}
+const fields = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, enc(v)]));
+function dec(f = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(f)) {
+    if ('stringValue' in v) out[k] = v.stringValue;
+    else if ('integerValue' in v) out[k] = Number(v.integerValue);
+    else if ('doubleValue' in v) out[k] = v.doubleValue;
+    else if ('booleanValue' in v) out[k] = v.booleanValue;
+    else if ('timestampValue' in v) out[k] = v.timestampValue;
+    else out[k] = null;
+  }
+  return out;
+}
+const name = (path) => `${DB}/documents/${path}`;
+const serverTime = (field) => ({ fieldPath: field, setToServerValue: 'REQUEST_TIME' });
+
+// ── Anonymous sign-in, one account per phone ────────────────
+async function session() {
+  let s = store.get('session');
+  if (!s) {
+    const r = await http(`${AUTH}/accounts:signUp?key=${apiKey}`, { method: 'POST', body: { returnSecureToken: true } });
+    s = { uid: r.localId, idToken: r.idToken, refreshToken: r.refreshToken, exp: Date.now() + r.expiresIn * 1000 };
+    store.set('session', s);
+  } else if (Date.now() > s.exp - 60000) {
+    const r = await http(`${TOKEN}/token?key=${apiKey}`, { method: 'POST', form: { grant_type: 'refresh_token', refresh_token: s.refreshToken } });
+    s = { uid: r.user_id, idToken: r.id_token, refreshToken: r.refresh_token, exp: Date.now() + r.expires_in * 1000 };
+    store.set('session', s);
+  }
+  return s;
+}
+
+async function getDoc(path, token) {
+  try { return dec((await http(`${DOCS}/${path}`, { token })).fields); }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+async function commit(writes, token) {
+  return http(`${DOCS}:commit`, { method: 'POST', token, body: { writes } });
+}
+
+async function topScores(limit = 20) {
+  const rows = await http(`${DOCS}:runQuery`, { method: 'POST', body: { structuredQuery: {
+    from: [{ collectionId: 'scores' }],
+    orderBy: [{ field: { fieldPath: 'best' }, direction: 'DESCENDING' }, { field: { fieldPath: 'updatedAt' }, direction: 'ASCENDING' }],
+    limit,
+  } } });
+  return rows.filter((r) => r.document).map((r) => {
+    const d = dec(r.document.fields);
+    return { id: r.document.name.split('/').pop().slice(0, 8), username: d.username, score: d.best, countries: d.countries || 0 };
+  });
+}
+async function count(collectionId, where) {
+  const q = { from: [{ collectionId }] };
+  if (where) q.where = where;
+  const r = await http(`${DOCS}:runAggregationQuery`, { method: 'POST', body: { structuredAggregationQuery: { structuredQuery: q, aggregations: [{ alias: 'n', count: {} }] } } });
+  return Number(r[0]?.result?.aggregateFields?.n?.integerValue || 0);
+}
+
+// ── Demo mode (no Firebase) ─────────────────────────────────
 const demo = {
   players: () => store.get('demo-players', []),
   save: (list) => store.set('demo-players', list),
   board() {
     const list = demo.players().filter((p) => p.best > 0).sort((a, b) => b.best - a.best);
-    return { ok: true, players: demo.players().length, top: list.slice(0, 20).map((p) => ({ id: p.playerId.slice(0, 4), username: p.username, score: p.best, countries: p.countries })) };
+    return { ok: true, players: demo.players().length, top: list.slice(0, 20).map((p) => ({ id: p.uid.slice(0, 8), username: p.username, score: p.best, countries: p.countries })) };
   },
 };
 
+const errorCode = (e) => (e.code === 'network' ? 'network' : e.code === 'PERMISSION_DENIED' ? 'rejected' : 'server_error');
+
 const api = {
-  demo: !apiUrl,
+  demo: !(projectId && apiKey),
 
   player: () => store.get('player'),
-  signOut: () => store.del('player'),
+  signOut() { store.del('player'); store.del('session'); },
 
   async register(username, phone, consent) {
-    let r;
+    phone = phone.replace(/[\s\-().]/g, '').replace(/^00/, '+');
     if (api.demo) {
       const list = demo.players();
-      const taken = list.find((p) => p.username.toLowerCase() === username.toLowerCase());
-      if (taken) r = { ok: true, ...taken, returning: true };
-      else {
-        const p = { playerId: Math.random().toString(36).slice(2, 12), token: 'demo', username, best: 0, countries: 0 };
-        list.push(p); demo.save(list); r = { ok: true, ...p };
-      }
-    } else {
-      r = await call({ action: 'register', username, phone, consent });
+      let p = list.find((x) => x.username.toLowerCase() === username.toLowerCase());
+      if (p) return { ok: false, error: 'username_taken' };
+      p = { uid: Math.random().toString(36).slice(2, 14), username, best: 0, countries: 0 };
+      list.push(p); demo.save(list);
+      store.set('player', { uid: p.uid, username, best: 0 });
+      return { ok: true };
     }
-    if (r.ok) store.set('player', { playerId: r.playerId, token: r.token, username: r.username, best: r.best || 0 });
-    return r;
+    try {
+      const s = await session();
+      // This phone may already have a profile (e.g. the page was reloaded mid-signup).
+      const existing = await getDoc(`players/${s.uid}`, s.idToken);
+      if (existing) return api._restore(s, existing.username);
+
+      const key = username.toLowerCase();
+      try {
+        await commit([
+          { update: { name: name(`usernames/${key}`), fields: fields({ uid: s.uid }) }, currentDocument: { exists: false } },
+          { update: { name: name(`players/${s.uid}`), fields: fields({ username, phone, consent: consent === true }) },
+            currentDocument: { exists: false }, updateTransforms: [serverTime('createdAt')] },
+        ], s.idToken);
+      } catch (e) {
+        if (e.code === 'network') throw e;
+        const owner = await getDoc(`usernames/${key}`);
+        if (owner && owner.uid !== s.uid) return { ok: false, error: 'username_taken' };
+        throw e;
+      }
+      return api._restore(s, username);
+    } catch (e) {
+      return { ok: false, error: errorCode(e) };
+    }
+  },
+
+  async _restore(s, username) {
+    const score = await getDoc(`scores/${s.uid}`);
+    const best = score ? score.best : 0;
+    store.set('player', { uid: s.uid, username, best });
+    return { ok: true, best };
   },
 
   async start() {
-    const p = api.player();
-    if (!p) return { ok: false, error: 'not_registered' };
+    if (!api.player()) return { ok: false, error: 'not_registered' };
     if (api.demo) return { ok: true, gameId: 'demo' };
-    return call({ action: 'start', playerId: p.playerId, token: p.token });
+    try {
+      const s = await session();
+      await commit([{ update: { name: name(`games/${s.uid}`), fields: fields({ used: false }) }, updateTransforms: [serverTime('startedAt')] }], s.idToken);
+      return { ok: true, gameId: s.uid };
+    } catch (e) {
+      return { ok: false, error: errorCode(e) };
+    }
   },
 
   async submit(gameId, result) {
     const p = api.player();
     if (!p) return { ok: false, error: 'not_registered' };
-    let r;
+    const score = Math.max(0, Math.floor(result.score));
+    const countries = Math.floor(result.countries) || 0;
+    const stamps = Math.floor(result.stamps) || 0;
+
     if (api.demo) {
       const list = demo.players();
-      const me = list.find((x) => x.playerId === p.playerId);
-      const improved = !!me && result.score > me.best;
-      if (improved) { me.best = result.score; me.countries = result.countries; demo.save(list); }
+      const me = list.find((x) => x.uid === p.uid);
+      if (!me) return { ok: false, error: 'not_registered' };
+      const improved = score > me.best;
+      if (improved) { me.best = score; me.countries = countries; demo.save(list); }
       const b = demo.board();
-      const best = me ? me.best : result.score;
-      r = { ok: true, best, improved, rank: b.top.findIndex((x) => p.playerId.startsWith(x.id)) + 1 || null, players: b.players, top: b.top };
-    } else {
-      if (!gameId) return { ok: false, error: 'network' };
-      r = await call({ action: 'submit', playerId: p.playerId, token: p.token, gameId, ...result });
+      const rank = me.best ? b.top.findIndex((x) => p.uid.startsWith(x.id)) + 1 || null : null;
+      store.set('player', { ...p, best: me.best });
+      return { ok: true, best: me.best, improved, rank, players: b.players, top: b.top };
     }
-    if (r.ok) store.set('player', { ...p, best: r.best });
-    return r;
+
+    if (!gameId) return { ok: false, error: 'network' };
+    try {
+      const s = await session();
+      const prev = await getDoc(`scores/${s.uid}`);
+      const prevBest = prev ? prev.best : 0;
+      const improved = score > prevBest;
+      const writes = [{
+        update: { name: name(`games/${s.uid}`), fields: fields({ used: true, score, countries, stamps }) },
+        updateMask: { fieldPaths: ['used', 'score', 'countries', 'stamps'] },
+        updateTransforms: [serverTime('endedAt')],
+        currentDocument: { exists: true },
+      }];
+      if (improved) {
+        writes.push({ update: { name: name(`scores/${s.uid}`), fields: fields({ username: p.username, best: score, countries }) }, updateTransforms: [serverTime('updatedAt')] });
+      }
+      await commit(writes, s.idToken);
+      const best = Math.max(prevBest, score);
+      store.set('player', { ...p, best });
+      const [top, players] = await Promise.all([topScores(), count('usernames')]);
+      let rank = null;
+      if (best > 0) {
+        const i = top.findIndex((x) => s.uid.startsWith(x.id));
+        rank = i >= 0 ? i + 1 : (await count('scores', { fieldFilter: { field: { fieldPath: 'best' }, op: 'GREATER_THAN', value: enc(best) } })) + 1;
+      }
+      return { ok: true, best, improved, rank, players, top };
+    } catch (e) {
+      return { ok: false, error: errorCode(e) };
+    }
   },
 
   async leaderboard() {
     if (api.demo) return demo.board();
     try {
-      const res = await fetch(`${apiUrl}${apiUrl.includes('?') ? '&' : '?'}action=leaderboard`, { redirect: 'follow' });
-      return await res.json();
+      const [top, players] = await Promise.all([topScores(), count('usernames')]);
+      return { ok: true, top, players };
     } catch (_) {
       return { ok: false, error: 'network' };
     }
@@ -106,10 +250,11 @@ const api = {
 
   isMe(entry) {
     const p = api.player();
-    return !!p && !!entry && p.playerId.startsWith(entry.id) && p.username === entry.username;
+    return !!p && !!entry && p.uid.startsWith(entry.id) && p.username === entry.username;
   },
 
-  store,
+  // used by admin.html
+  _internals: { http, dec, enc, AUTH, DOCS, apiKey, emu },
 };
 
 window.JuliaAPI = api;

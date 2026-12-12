@@ -31,9 +31,7 @@ html, body {
 .hud-score small { font-size: 18px; margin-left: 8px; color: var(--sun); }
 .hearts { font-size: 20px; margin-top: 4px; letter-spacing: 2px; }
 .hud-right { display: flex; align-items: center; gap: 10px; }
-.timer { width: min(34vw, 220px); height: 12px; border-radius: 99px; background: rgba(255,255,255,.3); overflow: hidden; }
-#timerbar { height: 100%; width: 100%; background: var(--sun); border-radius: 99px; transition: background .3s; }
-#timerbar.low { background: var(--coral); }
+.distance { font-weight: 900; font-size: 20px; color: #fff; background: rgba(11,37,69,.25); padding: 6px 14px; border-radius: 99px; font-variant-numeric: tabular-nums; }
 .icon-btn {
   pointer-events: auto; border: 0; width: 40px; height: 40px; border-radius: 50%;
   background: rgba(255,255,255,.25); font-size: 18px; cursor: pointer;
@@ -157,3 +155,19 @@ h2 { margin: 0 0 12px; color: var(--navy); }
   position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: rgba(11,37,69,.75); color: #fff; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 99px; pointer-events: none; white-space: nowrap;
 }
+
+/* ── Exchange signup cards ── */
+.signup-box { margin: 16px 0 4px; padding: 16px; border-radius: 20px; background: linear-gradient(135deg, #037EF3, #0B5FC0); color: #fff; text-align: left; }
+.signup-box h3 { margin: 0 0 4px; font-size: 19px; }
+.signup-box p { margin: 0 0 12px; font-size: 14px; opacity: .95; }
+.signups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.signup-card {
+  display: flex; flex-direction: column; gap: 4px; text-decoration: none;
+  background: #fff; color: var(--navy); border-radius: 16px; padding: 12px; border-top: 6px solid var(--c);
+  box-shadow: 0 4px 0 rgba(0,0,0,.15); transition: transform .08s;
+}
+.signup-card:active { transform: translateY(3px); }
+.signup-card b { font-size: 16px; color: var(--c); line-height: 1.15; }
+.signup-card span { font-size: 12.5px; color: var(--muted); font-weight: 600; flex: 1; }
+.signup-card i { font-style: normal; font-weight: 900; font-size: 14px; color: var(--c); }
+@media (max-width: 340px) { .signups { grid-template-columns: 1fr; } }

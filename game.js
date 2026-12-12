@@ -5,14 +5,12 @@
 const params = new URLSearchParams(location.search);
 const C = Object.assign({
   eventName: '',
-  gameSeconds: 60,
   lives: 3,
   leaderboardSize: 10,
   leaderboardRefreshSeconds: 8,
   consentText: 'I agree to be contacted about exchange opportunities.',
   phonePlaceholder: '+351 912 345 678',
 }, window.JULIA_CONFIG || {});
-if (params.get('seconds')) C.gameSeconds = Math.max(5, +params.get('seconds') || C.gameSeconds);
 
 const { FLAGS, REGIONS, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath: roundRect } = window.JuliaArt;
 const api = window.JuliaAPI;
@@ -113,6 +111,20 @@ function drawTrash(g, e, t) {
   g.restore();
 }
 
+function drawHeart(g, e, t) {
+  const r = e.r * (1 + Math.sin(t * 6) * 0.08);
+  g.save();
+  g.translate(e.x, e.y);
+  g.shadowColor = '#FF9BB0'; g.shadowBlur = r;
+  g.fillStyle = '#FF4D6D'; g.strokeStyle = '#fff'; g.lineWidth = r * 0.12;
+  g.beginPath();
+  g.moveTo(0, r * 0.85);
+  g.bezierCurveTo(-r * 1.3, -r * 0.05, -r * 0.65, -r * 1.05, 0, -r * 0.4);
+  g.bezierCurveTo(r * 0.65, -r * 1.05, r * 1.3, -r * 0.05, 0, r * 0.85);
+  g.closePath(); g.fill(); g.shadowBlur = 0; g.stroke();
+  g.restore();
+}
+
 function drawStar(g, e, t) {
   const r = e.r;
   g.save();
@@ -175,7 +187,7 @@ function newGame() {
     banner: { text: REGIONS[0].name, life: 2.2 },
     visited: new Map(), stamps: 0, stars: 0, hits: 0,
     inv: 0, shake: 0, jy: (playTop() + playBot()) / 2, ty: (playTop() + playBot()) / 2,
-    tilt: 0, scroll: 0, endReason: '', code: '',
+    tilt: 0, scroll: 0, endReason: '', code: '', survival: 0, hearts: 0,
   };
 }
 
@@ -209,12 +221,12 @@ function addFloat(x, y, text, color = '#fff', big = false) {
 }
 
 function spawn(g) {
-  const p = g.t / C.gameSeconds;
   const region = REGIONS[g.region];
-  const trashChance = 0.3 + 0.25 * p;
+  const trashChance = Math.min(0.62, 0.32 + 0.005 * g.t);
   const roll = Math.random();
   let e;
-  if (roll < 0.05 && g.t > 6) e = { type: 'star', r: U * 0.42 };
+  if (g.lives < C.lives && g.t > 10 && Math.random() < 0.035) e = { type: 'heart', r: U * 0.42 };
+  else if (roll < 0.05 && g.t > 6) e = { type: 'star', r: U * 0.42 };
   else if (roll < 0.05 + trashChance) e = { type: 'trash', kind: pick(['bottle', 'bag', 'can']), r: U * 0.5 };
   else {
     // favour countries not yet visited, so a good run "travels" more
@@ -247,6 +259,11 @@ function collide(g, e, jx, jy, s) {
     addBurst(e.x, e.y, '#FFFFFF');
     addFloat(e.x, e.y - e.r, isNew ? `New country! +${pts}` : `+${pts}`, isNew ? '#FFE27A' : '#fff', isNew);
     (isNew ? sfx.country : sfx.collect)();
+  } else if (e.type === 'heart') {
+    g.lives = Math.min(C.lives, g.lives + 1); g.hearts++;
+    addBurst(e.x, e.y, '#FF6B8A', 20);
+    addFloat(e.x, e.y - e.r, '❤️ +1 life', '#FFC2CF', true);
+    sfx.country();
   } else if (e.type === 'star') {
     g.stars++;
     g.score += 50;
@@ -288,18 +305,18 @@ function update(dt) {
     const after = Math.ceil(countdown);
     if (after !== before) { if (after > 0) sfx.count(); else sfx.go(); }
     if (countdown <= 0) state = 'play';
-    g.jy += (g.ty - g.jy) * (1 - Math.exp(-10 * dt));
+    g.jy += (g.ty - g.jy) * (1 - Math.exp(-18 * dt));
     g.banner.life = 2.2;
     return;
   }
 
   // play
   g.t += dt;
-  const p = Math.min(1, g.t / C.gameSeconds);
-  const speed = W * (0.3 + 0.32 * p);
+  // Endless: starts fast and keeps speeding up, levelling off after about 90 seconds.
+  const speed = W * Math.min(1.75, 0.52 + 0.014 * g.t);
   g.scroll += speed * dt;
 
-  const r = Math.min(REGIONS.length - 1, Math.floor(g.t / (C.gameSeconds / REGIONS.length)));
+  const r = Math.floor(g.t / 15) % REGIONS.length;
   if (r !== g.region) {
     g.prevRegion = g.region; g.region = r; g.regionBlend = 0;
     g.banner = { text: REGIONS[r].name, life: 2.2 };
@@ -308,13 +325,16 @@ function update(dt) {
   g.banner.life -= dt;
 
   g.spawnT -= dt;
-  if (g.spawnT <= 0) { spawn(g); g.spawnT = lerp(0.85, 0.42, p) * rand(0.8, 1.2); }
+  if (g.spawnT <= 0) { spawn(g); g.spawnT = Math.max(0.3, 0.72 - 0.0055 * g.t) * rand(0.8, 1.2); }
+  // a few points for every second survived
+  g.survival += dt * 2;
+  if (g.survival >= 1) { const n = Math.floor(g.survival); g.score += n; g.survival -= n; }
 
   // player movement
   const kdir = (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0);
-  if (kdir) g.ty = clamp(g.ty + kdir * H * 1.1 * dt, playTop(), playBot());
+  if (kdir) g.ty = clamp(g.ty + kdir * H * 1.8 * dt, playTop(), playBot());
   const prevY = g.jy;
-  g.jy += (g.ty - g.jy) * (1 - Math.exp(-10 * dt));
+  g.jy += (g.ty - g.jy) * (1 - Math.exp(-18 * dt));
   const vy = (g.jy - prevY) / Math.max(dt, 0.001);
   g.tilt += (clamp(vy * 0.0016, -0.55, 0.55) - g.tilt) * (1 - Math.exp(-8 * dt));
 
@@ -336,7 +356,6 @@ function update(dt) {
 
   updateHud();
   if (g.lives <= 0) endGame('lives');
-  else if (g.t >= C.gameSeconds) endGame('time');
 }
 
 // ── Render ──────────────────────────────────────────────────
@@ -349,6 +368,7 @@ function render() {
     for (const e of G.entities) {
       if (e.type === 'stamp') drawStamp(ctx, e, time);
       else if (e.type === 'star') drawStar(ctx, e, time);
+      else if (e.type === 'heart') drawHeart(ctx, e, time);
       else drawTrash(ctx, e, time);
     }
     const s = juliaSize();
@@ -369,7 +389,9 @@ function render() {
     ctx.globalAlpha = clamp(f.life * 1.5, 0, 1);
     ctx.font = `900 ${f.big ? 24 : 20}px Nunito, ui-rounded, system-ui, sans-serif`;
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(11,37,69,.55)';
-    ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    const half = ctx.measureText(f.text).width / 2 + 8;
+    const fx = clamp(f.x, half, W - half);
+    ctx.strokeText(f.text, fx, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, fx, f.y);
   }
   ctx.globalAlpha = 1;
 
@@ -403,20 +425,22 @@ function render() {
 
 
 
+// Distance swum, in "metres" (about 4 m per Julia-length).
+function distance(g) { return Math.floor(g.scroll / Math.max(1, U)) * 2; }
+function fmtDistance(m) { return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m} m`; }
+
 // ── HUD ─────────────────────────────────────────────────────
 let lastHud = '';
 function updateHud(force) {
   if (!G) return;
-  const remaining = Math.max(0, C.gameSeconds - G.t);
-  const key = `${G.score}|${G.mult}|${G.lives}|${Math.ceil(remaining * 4)}`;
+  const metres = distance(G);
+  const key = `${G.score}|${G.mult}|${G.lives}|${metres}`;
   if (!force && key === lastHud) return;
   lastHud = key;
   $('#score').textContent = G.score;
   $('#mult').textContent = G.mult > 1 ? `×${G.mult}` : '';
   $('#hearts').textContent = '❤️'.repeat(Math.max(0, G.lives)) + '🤍'.repeat(Math.max(0, C.lives - G.lives));
-  const bar = $('#timerbar');
-  bar.style.width = `${(remaining / C.gameSeconds) * 100}%`;
-  bar.classList.toggle('low', remaining < 10);
+  $('#distance').textContent = fmtDistance(metres);
 }
 
 // ── Screens & flow ──────────────────────────────────────────
@@ -510,10 +534,10 @@ let submitting = false;
 async function showResults(submitted) {
   const g = G;
   $('#hud').hidden = true;
-  $('#overTitle').textContent = g.endReason === 'lives' ? 'Too much plastic! 🥤' : 'Time\'s up! What a trip 🌍';
+  $('#overTitle').textContent = 'Game over: too much plastic! 🥤';
   $('#finalScore').textContent = g.score;
   const n = g.visited.size;
-  $('#overStats').textContent = `${n} ${n === 1 ? 'country' : 'countries'} visited · ${g.stamps} stamps${g.stars ? ` · ${g.stars} ⭐` : ''}`;
+  $('#overStats').textContent = `${fmtDistance(distance(g))} swum · ${n} ${n === 1 ? 'country' : 'countries'} · ${g.stamps} stamps${g.stars ? ` · ${g.stars} ⭐` : ''}`;
   $('#chips').innerHTML = [...g.visited.keys()].map((c) => `<span class="chip"><img alt="" src="${flagDataUrl(c)}">${esc(c)}</span>`).join('');
   $('#rankLine').textContent = 'Saving your score…';
   $('#rankLine').className = 'rank';
@@ -582,7 +606,7 @@ function renderPlayer() {
 }
 
 $('#switchBtn').addEventListener('click', () => {
-  if (confirm('Switch player? You can sign back in with the same username and phone number.')) {
+  if (confirm('Switch player? The current player can\'t sign back in on this phone afterwards.')) {
     api.signOut(); goMenu();
   }
 });
@@ -620,7 +644,9 @@ $('#eventName').textContent = C.eventName;
 $('#consentText').textContent = C.consentText;
 $('#regPhone').placeholder = C.phonePlaceholder;
 if (C.privacyUrl) { $('#privacyLink').href = C.privacyUrl; $('#privacyLink').hidden = false; }
-if (C.signupUrl) { $('#signupLink').href = C.signupUrl; $('#signupLink').textContent = C.signupLabel || 'Explore exchanges'; $('#signupLink').hidden = false; }
+$('#signups').innerHTML = (C.signupLinks || []).map((l) =>
+  `<a class="signup-card" href="${esc(l.url)}" target="_blank" rel="noopener" style="--c:${esc(l.color || '#037EF3')}"><b>${esc(l.label)}</b><span>${esc(l.sub || '')}</span><i>Sign up →</i></a>`).join('');
+$('#signupBox').hidden = !(C.signupLinks || []).length;
 $('#demoNote').hidden = !api.demo;
 $('#playBtn').addEventListener('click', startGame);
 $('#againBtn').addEventListener('click', startGame);

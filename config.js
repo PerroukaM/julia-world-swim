@@ -2,9 +2,13 @@
 //  Julia's World Swim: stand settings. Edit this file only.
 // ─────────────────────────────────────────────────────────────
 window.JULIA_CONFIG = {
-  // Web app URL of the Google Apps Script backend (see backend/SETUP.md).
+  // Firebase project (see firebase/SETUP.md). Both values come from
+  // Firebase console → Project settings → Your apps → Web app.
   // Leave empty for demo mode: scores stay on each device, no phone numbers are sent.
-  apiUrl: "",
+  firebase: {
+    apiKey: "",
+    projectId: "",
+  },
 
   // Public address of the game. The stand screen (display.html) turns it into the QR code.
   // Leave empty to use the address the stand screen was opened from.
@@ -24,11 +28,12 @@ window.JULIA_CONFIG = {
   consentText: "I agree that AIESEC may contact me by phone about exchange opportunities.",
   privacyUrl: "",        // link to your privacy notice (recommended)
 
-  // Optional button on the results screen, e.g. your exchange signup page.
-  signupUrl: "https://aiesec.org/",
-  signupLabel: "Explore exchanges",
+  // Signup buttons on the results screen. Replace with your own signup pages if you have them.
+  signupLinks: [
+    { label: "Global Volunteer", sub: "Volunteer abroad · 6–8 weeks", url: "https://aiesec.org/global-volunteer", color: "#F85A40" },
+    { label: "Global Talent", sub: "Professional internship abroad", url: "https://aiesec.org/global-talent", color: "#0CB9C1" },
+  ],
 
-  gameSeconds: 60,
   lives: 3,
   leaderboardSize: 10,
   leaderboardRefreshSeconds: 8,   // how often phones and the stand screen refresh the leaderboard

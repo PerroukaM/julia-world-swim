@@ -1,0 +1,97 @@
+// Checks the Firestore rules against the local emulators.
+//   npx firebase-tools emulators:start --only auth,firestore --project demo-julia
+//   node tools/test-rules.js
+const AUTH = 'http://localhost:9099/identitytoolkit.googleapis.com/v1';
+const DB = 'projects/demo-julia/databases/(default)';
+const DOCS = `http://localhost:8085/v1/${DB}/documents`;
+const fs = require('fs');
+const path = require('path');
+
+let failures = 0;
+function check(label, cond) { console.log(`${cond ? '✓' : '✗'} ${label}`); if (!cond) failures++; }
+
+async function req(url, { method = 'GET', body, token } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(url, { method, headers, body: body && JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+const S = (v) => ({ stringValue: v }), I = (v) => ({ integerValue: String(v) }), B = (v) => ({ booleanValue: v });
+const name = (p) => `${DB}/documents/${p}`;
+const now = (f) => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' });
+const commit = (writes, token) => req(`${DOCS}:commit`, { method: 'POST', token, body: { writes } });
+const ok = (r) => r.status === 200;
+
+async function anon() { const r = await req(`${AUTH}/accounts:signUp?key=k`, { method: 'POST', body: { returnSecureToken: true } }); return { uid: r.data.localId, token: r.data.idToken }; }
+async function register(u, username, phone = '+351912345678', extra = {}) {
+  return commit([
+    { update: { name: name(`usernames/${username.toLowerCase()}`), fields: { uid: S(u.uid) } }, currentDocument: { exists: false } },
+    { update: { name: name(`players/${u.uid}`), fields: { username: S(username), phone: S(phone), consent: B(true), ...extra } }, currentDocument: { exists: false }, updateTransforms: [now('createdAt')] },
+  ], u.token);
+}
+const start = (u) => commit([{ update: { name: name(`games/${u.uid}`), fields: { used: B(false) } }, updateTransforms: [now('startedAt')] }], u.token);
+function finish(u, username, score, { scoreDoc = true, best = score } = {}) {
+  const w = [{ update: { name: name(`games/${u.uid}`), fields: { used: B(true), score: I(score), countries: I(3), stamps: I(5) } }, updateMask: { fieldPaths: ['used', 'score', 'countries', 'stamps'] }, updateTransforms: [now('endedAt')] }];
+  if (scoreDoc) w.push({ update: { name: name(`scores/${u.uid}`), fields: { username: S(username), best: I(best), countries: I(3) } }, updateTransforms: [now('updatedAt')] });
+  return commit(w, u.token);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  // fresh database + rules with a test admin
+  await req(`http://localhost:8085/emulator/v1/projects/demo-julia/databases/(default)/documents`, { method: 'DELETE' });
+  await req('http://localhost:9099/emulator/v1/projects/demo-julia/accounts', { method: 'DELETE' });
+  const admin = await req(`${AUTH}/accounts:signUp?key=k`, { method: 'POST', body: { email: 'admin@example.com', password: 'secret123', returnSecureToken: true } });
+  const adminUser = { uid: admin.data.localId, token: admin.data.idToken };
+  const rules = fs.readFileSync(path.join(__dirname, '../firebase/firestore.rules'), 'utf8').replace('PASTE_ADMIN_UID_HERE', adminUser.uid);
+  const put = await req('http://localhost:8085/emulator/v1/projects/demo-julia:securityRules', { method: 'PUT', body: { rules: { files: [{ name: 'firestore.rules', content: rules }] } } });
+  check('rules compile and load', ok(put));
+
+  const ana = await anon(), bob = await anon(), eve = await anon();
+
+  console.log('\nRegistration');
+  check('Ana registers', ok(await register(ana, 'Ana')));
+  check('Bob cannot take "ana" (any case)', !ok(await register(bob, 'ANA')));
+  check('Bob registers', ok(await register(bob, 'Bob', '+351934000111')));
+  check('Ana cannot register a second username', !ok(await register(ana, 'Ana2')));
+  check('invalid phone refused', !ok(await register(eve, 'Eve', '12ab')));
+  check('extra fields refused', !ok(await register(eve, 'Eve', '+351911111111', { best: I(9999) })));
+  check('username/player mismatch refused', !ok(await commit([
+    { update: { name: name('usernames/zed'), fields: { uid: S(eve.uid) } }, currentDocument: { exists: false } },
+    { update: { name: name(`players/${eve.uid}`), fields: { username: S('Other'), phone: S('+351911111111'), consent: B(true) } }, updateTransforms: [now('createdAt')] },
+  ], eve.token)));
+  check('no consent refused', !ok(await commit([
+    { update: { name: name('usernames/eve'), fields: { uid: S(eve.uid) } }, currentDocument: { exists: false } },
+    { update: { name: name(`players/${eve.uid}`), fields: { username: S('Eve'), phone: S('+351911111111'), consent: B(false) } }, updateTransforms: [now('createdAt')] },
+  ], eve.token)));
+
+  console.log('\nPrivacy');
+  check('Ana can read her own profile', ok(await req(`${DOCS}/players/${ana.uid}`, { token: ana.token })));
+  check('Bob cannot read Ana\'s phone', !ok(await req(`${DOCS}/players/${ana.uid}`, { token: bob.token })));
+  check('anonymous visitors cannot list players', !ok(await req(`${DOCS}/players`)));
+  check('Ana cannot change her profile', !ok(await commit([{ update: { name: name(`players/${ana.uid}`), fields: { username: S('Ana'), phone: S('+351900000000'), consent: B(true) } }, updateMask: { fieldPaths: ['phone'] } }], ana.token)));
+  check('admin can list players', ok(await req(`${DOCS}/players`, { token: adminUser.token })));
+
+  console.log('\nScores');
+  check('unregistered player cannot start a round', !ok(await start(eve)));
+  check('Ana starts a round', ok(await start(ana)));
+  check('Ana cannot write a score without finishing a round', !ok(await commit([{ update: { name: name(`scores/${ana.uid}`), fields: { username: S('Ana'), best: I(100), countries: I(3) } }, updateTransforms: [now('updatedAt')] }], ana.token)));
+  check('impossible score right after start is refused', !ok(await finish(ana, 'Ana', 5000)));
+  check('score that doesn\'t match the round is refused', !ok(await finish(ana, 'Ana', 120, { best: 900 })));
+  check('score under another username is refused', !ok(await finish(ana, 'Bob', 120)));
+  check('Ana finishes with 120', ok(await finish(ana, 'Ana', 120)));
+  check('the same round cannot be submitted twice', !ok(await finish(ana, 'Ana', 150)));
+  check('Bob cannot write Ana\'s score', !ok(await commit([{ update: { name: name(`scores/${ana.uid}`), fields: { username: S('Ana'), best: I(1), countries: I(0) } }, updateTransforms: [now('updatedAt')] }], bob.token)));
+  await start(ana);
+  check('a lower score cannot overwrite the best', !ok(await finish(ana, 'Ana', 50)));
+  check('...but the round still finishes without a leaderboard write', ok(await finish(ana, 'Ana', 50, { scoreDoc: false })));
+  await start(bob); await sleep(1500);
+  check('Bob finishes with 200', ok(await finish(bob, 'Bob', 200)));
+  check('anyone can read the leaderboard', ok(await req(`${DOCS}/scores`)));
+  check('anyone can count usernames', ok(await req(`${DOCS}:runAggregationQuery`, { method: 'POST', body: { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: 'usernames' }] }, aggregations: [{ alias: 'n', count: {} }] } } })));
+  check('players cannot delete leaderboard entries', !ok(await req(`${DOCS}/scores/${bob.uid}`, { method: 'DELETE', token: ana.token })));
+  check('admin can delete a leaderboard entry', ok(await req(`${DOCS}/scores/${bob.uid}`, { method: 'DELETE', token: adminUser.token })));
+
+  console.log(failures ? `\n${failures} FAILED` : '\nAll rules checks passed');
+  process.exit(failures ? 1 : 0);
+})();

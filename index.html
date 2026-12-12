@@ -21,7 +21,7 @@
         <div id="hearts" class="hearts"></div>
       </div>
       <div class="hud-right">
-        <div class="timer"><div id="timerbar"></div></div>
+        <div id="distance" class="distance">0 m</div>
         <button id="muteBtn" class="icon-btn" aria-label="Toggle sound">🔊</button>
       </div>
     </div>
@@ -62,8 +62,8 @@
         <ul class="howto">
           <li><span>👆</span>Drag up &amp; down to swim</li>
           <li><span>🌍</span>Stamps = points, new countries = bonus</li>
-          <li><span>⭐</span>Grab the golden star for +50</li>
-          <li><span>🥤</span>Hit trash and you lose a heart</li>
+          <li><span>⭐</span>Stars = +50, hearts = extra life</li>
+          <li><span>🥤</span>Dodge trash: 3 hits and it's over</li>
         </ul>
         <button id="playBtn" class="btn big">Play</button>
         <div class="row">
@@ -84,8 +84,12 @@
         <p id="rankLine" class="rank"></p>
         <h3 class="board-title">🏆 Live leaderboard</h3>
         <ol id="overBoard" class="board"></ol>
+        <div id="signupBox" class="signup-box">
+          <h3>Ready for the real journey? ✈️</h3>
+          <p>Top players get <b>priority</b>. Sign up for an AIESEC exchange:</p>
+          <div id="signups" class="signups"></div>
+        </div>
         <button id="againBtn" class="btn big">Play again</button>
-        <a id="signupLink" class="btn ghost wide" target="_blank" rel="noopener" hidden></a>
       </div>
     </section>
 

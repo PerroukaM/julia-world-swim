@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Julia's World Swim · Admin</title>
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    html, body { overflow: auto; background: #EEF4FB; user-select: text; -webkit-user-select: text; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
+    .card { width: 100%; text-align: left; animation: none; }
+    form { display: grid; gap: 10px; max-width: 360px; }
+    input { font: 600 16px var(--font); padding: 11px 12px; border-radius: 12px; border: 2px solid #D5E3F5; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 12px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #E3ECF7; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+    td.num { text-align: right; font-weight: 800; color: var(--blue); }
+    .scroll { overflow-x: auto; }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .uid { font-family: ui-monospace, Menlo, monospace; background: #F1F7FF; padding: 2px 8px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h2>🐬 Julia's World Swim · Leads</h2>
+
+      <form id="login">
+        <p class="hint">Sign in with the admin account you created in Firebase (see SETUP.md).</p>
+        <input id="email" type="email" placeholder="Admin email" autocomplete="username" required>
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button class="btn" type="submit">Sign in</button>
+        <p id="loginError" class="error" hidden></p>
+      </form>
+
+      <div id="panel" hidden>
+        <div class="toolbar">
+          <p id="summary" class="stats"></p>
+          <div class="row" style="margin:0">
+            <button id="refresh" class="btn ghost">↻ Refresh</button>
+            <button id="csv" class="btn">Download CSV</button>
+            <button id="logout" class="btn ghost">Sign out</button>
+          </div>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>#</th><th>Username</th><th>Phone</th><th>Best</th><th>Countries</th><th>Registered</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="notAdmin" hidden>
+        <p class="error">Signed in, but this account isn't an admin yet.</p>
+        <p>Your UID is <span id="myUid" class="uid"></span>. Put it in <code>firebase/firestore.rules</code> (step 5 of SETUP.md), publish the rules, then refresh this page.</p>
+      </div>
+    </div>
+  </div>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
