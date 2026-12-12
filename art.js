@@ -6,133 +6,144 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 // ── World data ──────────────────────────────────────────────
 // Simple flags that read well as small round stamps.
-const FLAGS = {
-  'Ireland':        { v: ['#169B62', '#FFFFFF', '#FF883E'] },
-  'Nigeria':        { v: ['#008751', '#FFFFFF', '#008751'] },
-  "Côte d'Ivoire":  { v: ['#F77F00', '#FFFFFF', '#009E60'] },
-  'Colombia':       { h: ['#FCD116', '#FCD116', '#003893', '#CE1126'] },
-  'Italy':          { v: ['#009246', '#FFFFFF', '#CE2B37'] },
-  'France':         { v: ['#0055A4', '#FFFFFF', '#EF4135'] },
-  'Monaco':         { h: ['#CE1126', '#FFFFFF'] },
-  'Germany':        { h: ['#000000', '#DD0000', '#FFCE00'] },
-  'Netherlands':    { h: ['#AE1C28', '#FFFFFF', '#21468B'] },
-  'Sweden':         { cross: ['#006AA7', '#FECC00'] },
-  'Denmark':        { cross: ['#C8102E', '#FFFFFF'] },
-  'Finland':        { cross: ['#FFFFFF', '#002F6C'] },
-  'Estonia':        { h: ['#0072CE', '#000000', '#FFFFFF'] },
-  'India':          { h: ['#FF9933', '#FFFFFF', '#138808'], wheel: '#000080' },
-  'Bangladesh':     { disc: ['#006A4E', '#F42A41', -0.1] },
-  'Mauritius':      { h: ['#EA2839', '#1A206D', '#FFD500', '#00A551'] },
-  'Japan':          { disc: ['#FFFFFF', '#BC002D', 0] },
-  'Peru':           { v: ['#D91023', '#FFFFFF', '#D91023'] },
-  'Indonesia':      { h: ['#CE1126', '#FFFFFF'] },
-  'Thailand':       { h: ['#A51931', '#F4F5F8', '#2D2A4A', '#2D2A4A', '#F4F5F8', '#A51931'] },
-};
+// ── Countries & flags (countries.js + assets/flags.webp, built by tools/build-flags.js) ──
+const DATA = window.JULIA_COUNTRIES || { cell: 128, cols: 1, list: [] };
+const COUNTRY = {};
+DATA.list.forEach(([, name], i) => { COUNTRY[name] = i; });
+const inSea = (n) => DATA.list.filter((c) => c[2] === n).map((c) => c[1]);
 
 const REGIONS = [
-  { name: 'Atlantic Ocean',     top: '#35B8EE', bot: '#0A4F8F', countries: ['Ireland', 'Nigeria', "Côte d'Ivoire", 'Colombia'] },
-  { name: 'Mediterranean Sea',  top: '#3FD0E6', bot: '#0B6AA8', countries: ['Italy', 'France', 'Monaco'] },
-  { name: 'North Sea & Baltic', top: '#5AA6D6', bot: '#173F73', countries: ['Germany', 'Netherlands', 'Sweden', 'Denmark', 'Finland', 'Estonia'] },
-  { name: 'Indian Ocean',       top: '#2CCBC4', bot: '#0B5E87', countries: ['India', 'Bangladesh', 'Mauritius'] },
-  { name: 'Pacific Ocean',      top: '#4E9BF5', bot: '#122B6B', countries: ['Japan', 'Peru', 'Indonesia', 'Thailand', 'Colombia'] },
+  { name: 'Atlantic Ocean',     top: '#35B8EE', bot: '#0A4F8F', countries: inSea(0) },
+  { name: 'Mediterranean Sea',  top: '#3FD0E6', bot: '#0B6AA8', countries: inSea(1) },
+  { name: 'North Sea & Baltic', top: '#5AA6D6', bot: '#173F73', countries: inSea(2) },
+  { name: 'Indian Ocean',       top: '#2CCBC4', bot: '#0B5E87', countries: inSea(3) },
+  { name: 'Pacific Ocean',      top: '#4E9BF5', bot: '#122B6B', countries: inSea(4) },
 ];
 
+// Same version tag as this script, so a new deploy also loads new flags.
+const VERSION = (document.currentScript && new URL(document.currentScript.src, location.href).searchParams.get('v')) || '';
+const flagSprite = new Image();
+const flagsReady = new Promise((res) => { flagSprite.onload = res; flagSprite.onerror = res; });
+flagSprite.src = 'assets/flags.webp' + (VERSION ? `?v=${VERSION}` : '');
+const flagsLoaded = () => flagSprite.complete && flagSprite.naturalWidth > 0;
+
 // ── Drawing: Julia ──────────────────────────────────────────
+// Julia: a friendly turquoise dolphin, drawn facing right in units where her body
+// runs from x = -1 (tail) to x = 1 (snout). Styled after the AIESEC mascot.
 function bodyPath(g) {
-  g.moveTo(0.98, 0.03);
-  g.bezierCurveTo(0.9, -0.08, 0.76, -0.1, 0.68, -0.2);
-  g.bezierCurveTo(0.55, -0.43, 0.25, -0.43, 0.02, -0.4);
-  g.bezierCurveTo(-0.4, -0.37, -0.72, -0.16, -0.9, -0.02);
-  g.bezierCurveTo(-0.72, 0.1, -0.4, 0.3, 0.05, 0.3);
-  g.bezierCurveTo(0.45, 0.3, 0.72, 0.2, 0.98, 0.03);
+  g.moveTo(1.0, 0.05);
+  g.bezierCurveTo(1.0, -0.05, 0.9, -0.1, 0.8, -0.12);      // top of the snout
+  g.bezierCurveTo(0.73, -0.13, 0.69, -0.2, 0.62, -0.32);   // up to the forehead
+  g.bezierCurveTo(0.5, -0.5, 0.2, -0.52, -0.05, -0.46);    // round head
+  g.bezierCurveTo(-0.45, -0.38, -0.75, -0.18, -0.92, -0.04); // back to tail
+  g.bezierCurveTo(-0.75, 0.12, -0.45, 0.34, 0.0, 0.36);    // belly
+  g.bezierCurveTo(0.45, 0.38, 0.75, 0.27, 0.9, 0.17);      // chin
+  g.bezierCurveTo(0.98, 0.13, 1.0, 0.1, 1.0, 0.05);
   g.closePath();
 }
 
+const JULIA = {
+  body: '#5CC6E6', bodyDark: '#3DB0DF', belly: '#D9F4F9', stripe: '#2F8CD6', stripe2: '#4AA7E0',
+  fin: '#3AA9DC', iris: '#2F6FD8', ink: '#163A6E', lip: '#7C5AA8', blush: 'rgba(255,130,170,.45)',
+};
+const HURT = { ...JULIA, body: '#FF9AAE', bodyDark: '#F0708A', stripe: '#D9506C', stripe2: '#E7728A', fin: '#E9677F' };
+
 function drawJuliaVector(g, x, y, s, tilt, t, hurt = false) {
+  const P = hurt ? HURT : JULIA;
   const flap = Math.sin(t * 9) * 0.16;
-  const fin = hurt ? '#E2556B' : '#0262C2';
   g.save();
   g.translate(x, y); g.rotate(tilt); g.scale(s, s);
+  g.lineCap = 'round'; g.lineJoin = 'round';
 
   // tail flukes
   g.save();
   g.translate(-0.86, 0); g.rotate(flap); g.translate(0.86, 0);
-  g.fillStyle = fin;
+  g.fillStyle = P.fin;
   g.beginPath();
   g.moveTo(-0.84, 0);
-  g.quadraticCurveTo(-1.02, -0.08, -1.24, -0.36);
-  g.quadraticCurveTo(-1.12, 0, -1.24, 0.36);
+  g.quadraticCurveTo(-1.02, -0.1, -1.26, -0.38);
+  g.quadraticCurveTo(-1.13, -0.02, -1.26, 0.36);
   g.quadraticCurveTo(-1.02, 0.08, -0.84, 0);
   g.fill();
   g.restore();
 
-  // dorsal fin
-  g.fillStyle = fin;
+  // dorsal fin with a darker stripe
+  g.fillStyle = P.fin;
   g.beginPath();
-  g.moveTo(0.06, -0.37);
-  g.quadraticCurveTo(-0.12, -0.74, -0.4, -0.78);
-  g.quadraticCurveTo(-0.28, -0.52, -0.42, -0.32);
+  g.moveTo(0.04, -0.45);
+  g.quadraticCurveTo(-0.12, -0.82, -0.44, -0.86);
+  g.quadraticCurveTo(-0.3, -0.58, -0.44, -0.34);
   g.closePath(); g.fill();
+  g.strokeStyle = P.stripe; g.lineWidth = 0.05;
+  g.beginPath(); g.moveTo(-0.05, -0.5); g.quadraticCurveTo(-0.16, -0.72, -0.36, -0.78); g.stroke();
 
   // body
-  const grad = g.createLinearGradient(0, -0.42, 0, 0.3);
-  grad.addColorStop(0, hurt ? '#FF8A9B' : '#2B9BFF');
-  grad.addColorStop(1, hurt ? '#E2556B' : '#037EF3');
+  const grad = g.createLinearGradient(0, -0.5, 0, 0.36);
+  grad.addColorStop(0, P.bodyDark);
+  grad.addColorStop(0.55, P.body);
   g.fillStyle = grad;
   g.beginPath(); bodyPath(g); g.fill();
 
-  // belly
   g.save();
   g.beginPath(); bodyPath(g); g.clip();
-  g.fillStyle = '#D6EEFF';
-  g.beginPath(); g.ellipse(0.12, 0.33, 0.86, 0.2, 0, 0, Math.PI * 2); g.fill();
+  // pale belly and lower jaw
+  g.fillStyle = P.belly;
+  g.beginPath(); g.ellipse(0.12, 0.38, 0.95, 0.25, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(0.8, 0.17, 0.24, 0.1, -0.15, 0, Math.PI * 2); g.fill();
+  // curved stripes along the back
+  g.strokeStyle = P.stripe; g.lineWidth = 0.075;
+  g.beginPath(); g.moveTo(0.56, -0.38); g.bezierCurveTo(0.2, -0.3, -0.2, -0.33, -0.62, -0.17); g.stroke();
+  g.strokeStyle = P.stripe2; g.lineWidth = 0.05;
+  g.beginPath(); g.moveTo(0.3, -0.5); g.bezierCurveTo(0.0, -0.42, -0.4, -0.35, -0.85, -0.08); g.stroke();
+  g.beginPath(); g.moveTo(0.78, -0.14); g.quadraticCurveTo(0.66, -0.21, 0.52, -0.25); g.stroke();
+  // inflatable shine
+  g.fillStyle = 'rgba(255,255,255,.45)';
+  g.beginPath(); g.ellipse(0.22, -0.37, 0.22, 0.045, -0.12, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(0.86, -0.03, 0.08, 0.025, -0.3, 0, Math.PI * 2); g.fill();
   g.restore();
 
   // pectoral fin
-  g.fillStyle = fin;
+  g.fillStyle = P.fin;
   g.beginPath();
-  g.moveTo(0.3, 0.15);
-  g.quadraticCurveTo(0.24, 0.46, -0.02, 0.52 + flap * 0.4);
-  g.quadraticCurveTo(0.1, 0.3, 0.1, 0.17);
+  g.moveTo(0.3, 0.17);
+  g.quadraticCurveTo(0.22, 0.48, -0.03, 0.55 + flap * 0.4);
+  g.quadraticCurveTo(0.08, 0.32, 0.08, 0.18);
   g.closePath(); g.fill();
 
-  // eye
-  g.fillStyle = '#fff';
-  g.beginPath(); g.arc(0.5, -0.12, 0.09, 0, Math.PI * 2); g.fill();
+  // big friendly eye
+  g.fillStyle = '#fff'; g.strokeStyle = P.ink; g.lineWidth = 0.018;
+  g.beginPath(); g.ellipse(0.5, -0.19, 0.11, 0.13, -0.1, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = P.iris;
+  g.beginPath(); g.arc(0.53, -0.17, 0.078, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#0E1C33';
-  g.beginPath(); g.arc(0.52, -0.115, 0.06, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(0.545, -0.165, 0.042, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff';
-  g.beginPath(); g.arc(0.54, -0.14, 0.022, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(0.565, -0.195, 0.022, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(0.515, -0.135, 0.011, 0, Math.PI * 2); g.fill();
+  // eyebrow
+  g.strokeStyle = P.ink; g.lineWidth = 0.018;
+  g.beginPath(); g.moveTo(0.42, -0.39); g.quadraticCurveTo(0.52, -0.45, 0.62, -0.39); g.stroke();
 
   // blush and smile
-  g.fillStyle = 'rgba(255,120,150,.5)';
-  g.beginPath(); g.ellipse(0.6, 0.05, 0.075, 0.04, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#0B3A6B'; g.lineWidth = 0.032; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(0.7, 0.08); g.quadraticCurveTo(0.82, 0.13, 0.95, 0.05); g.stroke();
+  g.fillStyle = P.blush;
+  g.beginPath(); g.ellipse(0.6, -0.02, 0.06, 0.032, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = P.lip; g.lineWidth = 0.035;
+  g.beginPath(); g.moveTo(0.98, 0.08); g.quadraticCurveTo(0.8, 0.17, 0.63, 0.07); g.stroke();
+  g.lineWidth = 0.025;
+  g.beginPath(); g.moveTo(0.63, 0.07); g.lineTo(0.6, 0.03); g.stroke();
 
   g.restore();
 }
 
-function paintFlag(g, f, r) {
-  // assumes origin at center and a clip of radius r
-  const d = r * 2;
-  if (f.v) f.v.forEach((c, i) => { g.fillStyle = c; g.fillRect(-r + (d / f.v.length) * i - 0.5, -r, d / f.v.length + 1, d); });
-  if (f.h) f.h.forEach((c, i) => { g.fillStyle = c; g.fillRect(-r, -r + (d / f.h.length) * i - 0.5, d, d / f.h.length + 1); });
-  if (f.cross) {
-    g.fillStyle = f.cross[0]; g.fillRect(-r, -r, d, d);
-    g.fillStyle = f.cross[1];
-    g.fillRect(-r, -r * 0.2, d, r * 0.4);
-    g.fillRect(-r * 0.45, -r, r * 0.4, d);
+// Draws a country's flag filling the square -r..r around the origin (callers clip it round).
+function paintFlag(g, name, r) {
+  const i = COUNTRY[name];
+  if (i === undefined || !flagsLoaded()) {
+    g.fillStyle = '#DCEBFA'; g.fillRect(-r, -r, r * 2, r * 2);
+    return;
   }
-  if (f.disc) {
-    g.fillStyle = f.disc[0]; g.fillRect(-r, -r, d, d);
-    g.fillStyle = f.disc[1];
-    g.beginPath(); g.arc(f.disc[2] * r, 0, r * 0.46, 0, Math.PI * 2); g.fill();
-  }
-  if (f.wheel) {
-    g.strokeStyle = f.wheel; g.lineWidth = r * 0.06;
-    g.beginPath(); g.arc(0, 0, r * 0.2, 0, Math.PI * 2); g.stroke();
-  }
+  const c = DATA.cell;
+  g.drawImage(flagSprite, (i % DATA.cols) * c, Math.floor(i / DATA.cols) * c, c, c, -r, -r, r * 2, r * 2);
 }
 
 function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -246,5 +257,5 @@ function drawJulia(g, x, y, s, tilt, t, hurt = false) {
   g.restore();
 }
 
-window.JuliaArt = { FLAGS, REGIONS, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath };
+window.JuliaArt = { REGIONS, flagsReady, flagsLoaded, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath };
 })();

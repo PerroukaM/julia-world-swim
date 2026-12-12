@@ -66,5 +66,12 @@ style.css               look and layout
 firebase/firestore.rules  database security rules
 firebase/SETUP.md       Firebase setup guide
 tools/test-rules.js     security rules tests
+countries.js, assets/flags.webp  112 AIESEC countries + flag sprite (generated)
+tools/countries.json    ← the country list: edit, then run tools/build-flags.js
 vendor/qrcode.js        QR generator (qrcode-generator, MIT)
+```
+
+Flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+
+```
 ```

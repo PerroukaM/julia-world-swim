@@ -12,7 +12,7 @@ const C = Object.assign({
   phonePlaceholder: '+351 912 345 678',
 }, window.JULIA_CONFIG || {});
 
-const { FLAGS, REGIONS, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath: roundRect } = window.JuliaArt;
+const { REGIONS, flagsLoaded, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath: roundRect } = window.JuliaArt;
 const api = window.JuliaAPI;
 const storageKey = 'julia-world-swim';
 
@@ -58,7 +58,7 @@ function drawStamp(g, e, t) {
   // flag
   g.save();
   g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.clip();
-  paintFlag(g, FLAGS[e.country], r);
+  paintFlag(g, e.country, r);
   // shine
   g.fillStyle = 'rgba(255,255,255,.22)';
   g.beginPath(); g.ellipse(-r * 0.3, -r * 0.45, r * 0.55, r * 0.3, -0.5, 0, Math.PI * 2); g.fill();
@@ -181,10 +181,12 @@ let floats = [];
 let menuRegion = 0, menuPrev = 0, menuBlend = 1, menuTimer = 0;
 
 function newGame() {
+  // Each run starts in a random ocean, so players meet different countries.
+  const startSea = (Math.random() * REGIONS.length) | 0;
   return {
     t: 0, score: 0, lives: C.lives, combo: 0, mult: 1,
-    entities: [], spawnT: 0.8, region: 0, prevRegion: 0, regionBlend: 1,
-    banner: { text: REGIONS[0].name, life: 2.2 },
+    entities: [], spawnT: 0.8, region: startSea, prevRegion: startSea, regionBlend: 1, startSea,
+    banner: { text: REGIONS[startSea].name, life: 2.2 },
     visited: new Map(), stamps: 0, stars: 0, hits: 0,
     inv: 0, shake: 0, jy: (playTop() + playBot()) / 2, ty: (playTop() + playBot()) / 2,
     tilt: 0, scroll: 0, endReason: '', code: '', survival: 0, hearts: 0,
@@ -316,7 +318,7 @@ function update(dt) {
   const speed = W * Math.min(1.75, 0.52 + 0.014 * g.t);
   g.scroll += speed * dt;
 
-  const r = Math.floor(g.t / 15) % REGIONS.length;
+  const r = (g.startSea + Math.floor(g.t / 15)) % REGIONS.length;
   if (r !== g.region) {
     g.prevRegion = g.region; g.region = r; g.regionBlend = 0;
     g.banner = { text: REGIONS[r].name, life: 2.2 };
@@ -492,7 +494,8 @@ function flagDataUrl(name) {
   const g = c.getContext('2d');
   g.translate(22, 22);
   g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.clip();
-  paintFlag(g, FLAGS[name], 22);
+  paintFlag(g, name, 22);
+  if (!flagsLoaded()) return c.toDataURL();
   return (flagCache[name] = c.toDataURL());
 }
 
