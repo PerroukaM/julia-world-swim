@@ -68,6 +68,7 @@ firebase/SETUP.md       Firebase setup guide
 tools/test-rules.js     security rules tests
 countries.js, assets/flags.webp  112 AIESEC countries + flag sprite (generated)
 tools/countries.json    ← the country list: edit, then run tools/build-flags.js
+tools/build-icons.js    ← redraws the tab/home-screen icons from Julia in art.js (curved body)
 vendor/qrcode.js        QR generator (qrcode-generator, MIT)
 ```
 
