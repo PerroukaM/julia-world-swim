@@ -661,7 +661,9 @@ async function showResults(submitted) {
     $('#rankLine').className = 'rank warn';
     $('#rankLine').textContent = r.error === 'not_registered'
       ? 'Please register again to save scores.'
-      : 'Couldn\'t save this score (no connection?). Try another round!';
+      : r.error === 'network'
+        ? 'Couldn\'t save this score: no connection. Check your internet and play again!'
+        : 'Couldn\'t save this score. Please tell the AIESEC team at the stand.';
     if (r.error === 'not_registered') api.signOut();
     refreshLiveBoard();
   }

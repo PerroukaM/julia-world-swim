@@ -73,7 +73,7 @@ service cloud.firestore {
           && d.endedAt == request.time
           && d.score is int && d.score >= 0 && d.score <= 1000000
           && d.score * 1000 <= (request.time.toMillis() - resource.data.startedAt.toMillis()) * 200 + 300000
-          && d.countries is int && d.countries >= 0 && d.countries <= 30
+          && d.countries is int && d.countries >= 0 && d.countries <= 200   // 112 countries in the game
           && d.stamps is int && d.stamps >= 0;
       }
       allow read: if isOwner(uid) || isAdmin();
