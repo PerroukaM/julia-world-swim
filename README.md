@@ -72,3 +72,4 @@ vendor/qrcode.js        QR generator (qrcode-generator, MIT)
 ```
 
 Flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+Music: “Take Off” by Luke Bergs & Waesto, from Free To Use Music (freetouse.com); credited in the game.

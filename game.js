@@ -142,33 +142,107 @@ function drawStar(g, e, t) {
 }
 
 // ── Sound ───────────────────────────────────────────────────
-let actx = null;
+// One audio graph: music and effects each have their own volume, both go through a
+// master volume (mute). Effects play on a single channel so they never pile up, and
+// the music dips while an effect plays so effects stay clear.
+const MUSIC_SRC = 'assets/audio/take-off.mp3';
+const MUSIC_VOL = 0.32, MUSIC_DUCKED = 0.1;
+let actx = null, master = null, musicGain = null, sfxGain = null;
+let musicBuffer = null, musicNode = null;
 let muted = localStorage.getItem(storageKey + ':muted') === '1';
-function tone(f, d, type = 'sine', v = 0.12, f2) {
-  if (muted) return;
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const now = actx.currentTime;
-    const o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, now);
-    if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + d);
-    gn.gain.setValueAtTime(v, now); gn.gain.exponentialRampToValueAtTime(0.0001, now + d);
-    o.connect(gn).connect(actx.destination); o.start(now); o.stop(now + d + 0.02);
-  } catch (_) { /* audio not available */ }
+const musicData = fetch(MUSIC_SRC).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+
+function audio() {
+  if (actx) return actx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  actx = new AC();
+  master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(actx.destination);
+  musicGain = actx.createGain(); musicGain.gain.value = MUSIC_VOL; musicGain.connect(master);
+  sfxGain = actx.createGain(); sfxGain.connect(master);
+  musicData.then((data) => data && actx.decodeAudioData(data)).then((buf) => { musicBuffer = buf; startMusic(); }).catch(() => {});
+  return actx;
 }
-const seq = (notes, step, type, v) => notes.forEach((f, i) => setTimeout(() => tone(f, step * 1.6, type, v), i * step * 1000));
+
+function startMusic() {
+  if (!actx || !musicBuffer || musicNode || actx.state !== 'running') return;
+  musicNode = actx.createBufferSource();
+  musicNode.buffer = musicBuffer;
+  musicNode.loop = true;              // seamless repeat
+  musicNode.connect(musicGain);
+  musicNode.start();
+}
+
+// Phones only allow sound after a tap: unlock on the first one.
+function unlockAudio() {
+  const a = audio();
+  if (!a) return;
+  if (a.state === 'suspended' && !document.hidden) a.resume().then(startMusic);
+  else startMusic();
+}
+['pointerdown', 'keydown', 'touchend'].forEach((ev) => addEventListener(ev, unlockAudio, { passive: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend(); else actx.resume().then(startMusic);
+});
+
+// Effects channel: one effect at a time. A new effect replaces the current one only if
+// it is at least as important; otherwise it is skipped.
+let current = { nodes: [], until: 0, prio: 0 };
+function playEffect(prio, notes) {
+  const a = actx;
+  if (!a || a.state !== 'running' || muted) return;
+  const now = a.currentTime;
+  if (now < current.until && prio < current.prio) return;
+  current.nodes.forEach((n) => { try { n.stop(); } catch (_) {} });
+  const nodes = [];
+  let end = now;
+  for (const [f, start, dur, type, vol, f2] of notes) {
+    const t0 = now + start;
+    const o = a.createOscillator(), gn = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    gn.gain.setValueAtTime(0.0001, now);
+    gn.gain.setValueAtTime(vol, t0);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(gn).connect(sfxGain);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+    nodes.push(o);
+    end = Math.max(end, t0 + dur);
+  }
+  current = { nodes, until: end, prio };
+  // duck the music under the effect, then bring it back
+  const g = musicGain.gain;
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(MUSIC_DUCKED, now + 0.03);
+  g.setValueAtTime(MUSIC_DUCKED, end);
+  g.linearRampToValueAtTime(MUSIC_VOL, end + 0.35);
+}
+// notes: [frequency, start, duration, wave, volume, slideTo]
+const arp = (freqs, step, type, vol) => freqs.map((f, i) => [f, i * step, step * 1.6, type, vol]);
 const sfx = {
-  collect: () => seq([660, 990], 0.06, 'triangle', 0.12),
-  country: () => seq([523, 659, 784], 0.07, 'triangle', 0.12),
-  star:    () => seq([523, 659, 784, 1047, 1319], 0.06, 'square', 0.05),
-  hit:     () => tone(220, 0.35, 'sawtooth', 0.1, 60),
-  count:   () => tone(440, 0.12, 'sine', 0.12),
-  go:      () => tone(880, 0.25, 'sine', 0.14),
-  end:     () => seq([784, 659, 523, 659, 784, 1047], 0.11, 'triangle', 0.1),
+  collect: () => playEffect(1, arp([660, 990], 0.06, 'triangle', 0.16)),
+  country: () => playEffect(2, arp([523, 659, 784], 0.07, 'triangle', 0.16)),
+  star:    () => playEffect(2, arp([523, 659, 784, 1047, 1319], 0.06, 'square', 0.07)),
+  hit:     () => playEffect(3, [[220, 0, 0.35, 'sawtooth', 0.14, 60]]),
+  count:   () => playEffect(2, [[440, 0, 0.12, 'sine', 0.16]]),
+  go:      () => playEffect(2, [[880, 0, 0.25, 'sine', 0.18]]),
+  end:     () => playEffect(4, arp([784, 659, 523, 659, 784, 1047], 0.11, 'triangle', 0.14)),
 };
+
+// Test hook, local only.
+if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+  window.__juliaAudio = () => ({ state: actx && actx.state, playing: !!musicNode, loop: musicNode && musicNode.loop,
+    seconds: musicBuffer && Math.round(musicBuffer.duration), music: musicGain && +musicGain.gain.value.toFixed(2),
+    master: master && master.gain.value, effect: current.prio, sfx });
+}
+
 function setMuted(m) {
   muted = m; localStorage.setItem(storageKey + ':muted', m ? '1' : '0');
   $('#muteBtn').textContent = m ? '🔇' : '🔊';
+  $('#muteBtn').setAttribute('aria-pressed', String(m));
+  if (master) master.gain.setTargetAtTime(m ? 0 : 1, actx.currentTime, 0.05);
 }
 
 // ── Game state ──────────────────────────────────────────────

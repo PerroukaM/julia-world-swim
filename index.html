@@ -23,7 +23,6 @@
       </div>
       <div class="hud-right">
         <div id="distance" class="distance">0 m</div>
-        <button id="muteBtn" class="icon-btn" aria-label="Toggle sound">🔊</button>
       </div>
     </div>
 
@@ -47,7 +46,8 @@
           </label>
           <p id="regError" class="error" role="alert" hidden></p>
           <button id="regBtn" class="btn big" type="submit">Let's swim! 🐬</button>
-          <p class="hint small">Only your username is shown on the leaderboard. Already signed up on another phone? Use the same username and number.</p>
+          <p class="hint small">Only your username is shown on the leaderboard.</p>
+          <p class="credit">Music: “Take Off” by Luke Bergs &amp; Waesto · freetouse.com</p>
         </form>
       </div>
     </section>
@@ -72,6 +72,7 @@
         </div>
         <p class="best" id="bestLine"></p>
         <button id="switchBtn" class="link">Not you? Switch player</button>
+        <p class="credit">Music: “Take Off” by Luke Bergs &amp; Waesto · freetouse.com</p>
       </div>
     </section>
 
@@ -103,6 +104,8 @@
         <button class="btn back">Back</button>
       </div>
     </section>
+
+    <button id="muteBtn" class="icon-btn sound-btn" aria-label="Music and sound on/off" aria-pressed="false">🔊</button>
 
     <div id="demoNote" class="demo-note" hidden>Demo mode: scores are saved on this device only</div>
   </div>
