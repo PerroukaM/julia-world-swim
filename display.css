@@ -48,3 +48,13 @@ body.display { overflow: hidden; }
   .stand { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .big-qr { width: min(38vh, 70vw); }
 }
+
+/* music toggle, bottom-right corner on the sand */
+.music-btn {
+  position: fixed; right: 2vmin; bottom: 2vmin; z-index: 6;
+  font: inherit; font-weight: 800; font-size: 1.9vmin; color: #fff; cursor: pointer;
+  background: rgba(3,40,80,.45); border: 2px solid rgba(255,255,255,.55);
+  border-radius: 99px; padding: 1vmin 2.2vmin; backdrop-filter: blur(4px);
+}
+.music-btn.locked { background: var(--sun, #FFC845); color: var(--navy, #052E5C); border-color: transparent; animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: scale(1.06); } }
