@@ -76,7 +76,7 @@ function frame(now) {
   // Julia crosses the bottom of the screen every 12 seconds
   const cycle = (t % 12) / 12;
   const s = view.U * 0.6;
-  drawJulia(ctx, -s * 2 + cycle * (view.W + s * 4), view.H - view.U * 0.75 + Math.sin(t * 2) * view.U * 0.12, s, Math.cos(t * 2) * -0.12, t);
+  drawJulia(ctx, -s * 1.2 + cycle * (view.W + s * 4), view.H - view.U * 0.75 + Math.sin(t * 2) * view.U * 0.12, s, Math.cos(t * 2) * -0.12, t);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

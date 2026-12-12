@@ -34,9 +34,10 @@ function bodyPath(g) {
   g.moveTo(1.0, 0.05);
   g.bezierCurveTo(1.0, -0.05, 0.9, -0.1, 0.8, -0.12);      // top of the snout
   g.bezierCurveTo(0.73, -0.13, 0.69, -0.2, 0.62, -0.32);   // up to the forehead
-  g.bezierCurveTo(0.5, -0.5, 0.2, -0.52, -0.05, -0.46);    // round head
-  g.bezierCurveTo(-0.45, -0.38, -0.75, -0.18, -0.92, -0.04); // back to tail
-  g.bezierCurveTo(-0.75, 0.12, -0.45, 0.34, 0.0, 0.36);    // belly
+  g.bezierCurveTo(0.5, -0.5, 0.2, -0.54, -0.12, -0.49);    // round head
+  g.bezierCurveTo(-0.6, -0.44, -1.0, -0.32, -1.38, -0.36); // long arched back, tail curving up
+  g.bezierCurveTo(-1.45, -0.37, -1.47, -0.24, -1.41, -0.22); // slim tail stock
+  g.bezierCurveTo(-1.1, -0.16, -0.75, 0.36, 0.0, 0.37);    // belly
   g.bezierCurveTo(0.45, 0.38, 0.75, 0.27, 0.9, 0.17);      // chin
   g.bezierCurveTo(0.98, 0.13, 1.0, 0.1, 1.0, 0.05);
   g.closePath();
@@ -57,25 +58,26 @@ function drawJuliaVector(g, x, y, s, tilt, t, hurt = false) {
 
   // tail flukes
   g.save();
-  g.translate(-0.86, 0); g.rotate(flap); g.translate(0.86, 0);
+  g.translate(-1.4, -0.29); g.rotate(-0.28 + flap);
   g.fillStyle = P.fin;
-  g.beginPath();
-  g.moveTo(-0.84, 0);
-  g.quadraticCurveTo(-1.02, -0.1, -1.26, -0.38);
-  g.quadraticCurveTo(-1.13, -0.02, -1.26, 0.36);
-  g.quadraticCurveTo(-1.02, 0.08, -0.84, 0);
+  g.beginPath();                                   // wide, flat dolphin flukes
+  g.moveTo(0.06, 0);
+  g.bezierCurveTo(-0.1, -0.06, -0.3, -0.2, -0.46, -0.24);
+  g.quadraticCurveTo(-0.34, -0.06, -0.26, 0);
+  g.quadraticCurveTo(-0.34, 0.08, -0.44, 0.24);
+  g.bezierCurveTo(-0.3, 0.2, -0.1, 0.07, 0.06, 0);
   g.fill();
   g.restore();
 
   // dorsal fin with a darker stripe
   g.fillStyle = P.fin;
   g.beginPath();
-  g.moveTo(0.04, -0.45);
-  g.quadraticCurveTo(-0.12, -0.82, -0.44, -0.86);
-  g.quadraticCurveTo(-0.3, -0.58, -0.44, -0.34);
+  g.moveTo(-0.06, -0.47);
+  g.quadraticCurveTo(-0.22, -0.84, -0.58, -0.88);
+  g.quadraticCurveTo(-0.42, -0.6, -0.6, -0.38);
   g.closePath(); g.fill();
   g.strokeStyle = P.stripe; g.lineWidth = 0.05;
-  g.beginPath(); g.moveTo(-0.05, -0.5); g.quadraticCurveTo(-0.16, -0.72, -0.36, -0.78); g.stroke();
+  g.beginPath(); g.moveTo(-0.15, -0.52); g.quadraticCurveTo(-0.27, -0.74, -0.5, -0.8); g.stroke();
 
   // body
   const grad = g.createLinearGradient(0, -0.5, 0, 0.36);
@@ -88,17 +90,17 @@ function drawJuliaVector(g, x, y, s, tilt, t, hurt = false) {
   g.beginPath(); bodyPath(g); g.clip();
   // pale belly and lower jaw
   g.fillStyle = P.belly;
-  g.beginPath(); g.ellipse(0.12, 0.38, 0.95, 0.25, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(0.0, 0.4, 1.05, 0.27, -0.1, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.ellipse(0.8, 0.17, 0.24, 0.1, -0.15, 0, Math.PI * 2); g.fill();
   // curved stripes along the back
   g.strokeStyle = P.stripe; g.lineWidth = 0.075;
-  g.beginPath(); g.moveTo(0.56, -0.38); g.bezierCurveTo(0.2, -0.3, -0.2, -0.33, -0.62, -0.17); g.stroke();
+  g.beginPath(); g.moveTo(0.56, -0.38); g.bezierCurveTo(0.2, -0.32, -0.4, -0.38, -1.0, -0.28); g.stroke();
   g.strokeStyle = P.stripe2; g.lineWidth = 0.05;
-  g.beginPath(); g.moveTo(0.3, -0.5); g.bezierCurveTo(0.0, -0.42, -0.4, -0.35, -0.85, -0.08); g.stroke();
+  g.beginPath(); g.moveTo(0.3, -0.5); g.bezierCurveTo(-0.1, -0.44, -0.7, -0.44, -1.32, -0.3); g.stroke();
   g.beginPath(); g.moveTo(0.78, -0.14); g.quadraticCurveTo(0.66, -0.21, 0.52, -0.25); g.stroke();
   // inflatable shine
   g.fillStyle = 'rgba(255,255,255,.45)';
-  g.beginPath(); g.ellipse(0.22, -0.37, 0.22, 0.045, -0.12, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(0.1, -0.39, 0.3, 0.045, -0.08, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.ellipse(0.86, -0.03, 0.08, 0.025, -0.3, 0, Math.PI * 2); g.fill();
   g.restore();
 
