@@ -18,7 +18,9 @@ const FS = emu ? 'http://localhost:8085' : 'https://firestore.googleapis.com';
 const DB = `projects/${projectId}/databases/(default)`;
 const DOCS = `${FS}/v1/${DB}/documents`;
 
-const KEY = 'julia-world-swim' + (emu ? '-emu' : '');
+// Demo mode and each Firebase project keep separate saved players, so a phone that
+// played in demo mode is asked to register for real.
+const KEY = 'julia-world-swim:' + (projectId && apiKey ? projectId : 'demo');
 const store = {
   get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`${KEY}:${k}`)) ?? d; } catch (_) { return d; } },
   set: (k, v) => localStorage.setItem(`${KEY}:${k}`, JSON.stringify(v)),
@@ -101,13 +103,14 @@ async function commit(writes, token) {
 async function topScores(limit = 20) {
   const rows = await http(`${DOCS}:runQuery`, { method: 'POST', body: { structuredQuery: {
     from: [{ collectionId: 'scores' }],
-    orderBy: [{ field: { fieldPath: 'best' }, direction: 'DESCENDING' }, { field: { fieldPath: 'updatedAt' }, direction: 'ASCENDING' }],
+    // Sorting on one field only: two fields would need a custom index in Firestore.
+    orderBy: [{ field: { fieldPath: 'best' }, direction: 'DESCENDING' }],
     limit,
   } } });
   return rows.filter((r) => r.document).map((r) => {
     const d = dec(r.document.fields);
-    return { id: r.document.name.split('/').pop().slice(0, 8), username: d.username, score: d.best, countries: d.countries || 0 };
-  });
+    return { id: r.document.name.split('/').pop().slice(0, 8), username: d.username, score: d.best, countries: d.countries || 0, at: d.updatedAt || '' };
+  }).sort((a, b) => b.score - a.score || String(a.at).localeCompare(String(b.at))); // ties: who got there first
 }
 async function count(collectionId, where) {
   const q = { from: [{ collectionId }] };
@@ -131,7 +134,12 @@ const errorCode = (e) => (e.code === 'network' ? 'network' : e.code === 'PERMISS
 const api = {
   demo: !(projectId && apiKey),
 
-  player: () => store.get('player'),
+  player() {
+    const p = store.get('player');
+    // A real player always has a sign-in session; anything else is stale.
+    if (p && !api.demo && (!p.uid || !store.get('session'))) { store.del('player'); return null; }
+    return p;
+  },
   signOut() { store.del('player'); store.del('session'); },
 
   async register(username, phone, consent) {
