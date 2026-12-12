@@ -164,27 +164,46 @@ function audio() {
   return actx;
 }
 
-function startMusic() {
+// Loop only the audible part: MP3 files have a few ms of silence at each end.
+function audibleRange(buf) {
+  const d = buf.getChannelData(0), th = 0.002;
+  let a = 0, b = d.length - 1;
+  while (a < b && Math.abs(d[a]) < th) a++;
+  while (b > a && Math.abs(d[b]) < th) b--;
+  return [a / buf.sampleRate, (b + 1) / buf.sampleRate];
+}
+function startMusic(offset = 0) {
   if (!actx || !musicBuffer || musicNode || actx.state !== 'running') return;
-  musicNode = actx.createBufferSource();
-  musicNode.buffer = musicBuffer;
-  musicNode.loop = true;              // seamless repeat
-  musicNode.connect(musicGain);
-  musicNode.start();
+  const node = actx.createBufferSource();
+  node.buffer = musicBuffer;
+  node.loop = true;                   // seamless repeat
+  [node.loopStart, node.loopEnd] = audibleRange(musicBuffer);
+  node.connect(musicGain);
+  // if the browser ever stops the track anyway, start it again
+  node.onended = () => { if (musicNode === node) { musicNode = null; startMusic(); } };
+  node.start(0, offset);
+  musicNode = node;
 }
 
 // Phones only allow sound after a tap: unlock on the first one.
 function unlockAudio() {
   const a = audio();
   if (!a) return;
-  if (a.state === 'suspended' && !document.hidden) a.resume().then(startMusic);
+  if (a.state !== 'running' && !document.hidden) a.resume().then(() => startMusic()).catch(() => {});
   else startMusic();
 }
 ['pointerdown', 'keydown', 'touchend'].forEach((ev) => addEventListener(ev, unlockAudio, { passive: true }));
 document.addEventListener('visibilitychange', () => {
   if (!actx) return;
-  if (document.hidden) actx.suspend(); else actx.resume().then(startMusic);
+  if (document.hidden) actx.suspend(); else actx.resume().then(() => startMusic()).catch(() => {});
 });
+// Safety net: phones can pause audio (calls, notifications, iPhone "interrupted"
+// state). Every few seconds, if the page is on screen, make sure the music is playing.
+setInterval(() => {
+  if (!actx || document.hidden) return;
+  if (actx.state !== 'running') actx.resume().then(() => startMusic()).catch(() => {});
+  else startMusic();
+}, 3000);
 
 // Effects channel: one effect at a time. A new effect replaces the current one only if
 // it is at least as important; otherwise it is skipped.
@@ -235,7 +254,13 @@ const sfx = {
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
   window.__juliaAudio = () => ({ state: actx && actx.state, playing: !!musicNode, loop: musicNode && musicNode.loop,
     seconds: musicBuffer && Math.round(musicBuffer.duration), music: musicGain && +musicGain.gain.value.toFixed(2),
-    master: master && master.gain.value, effect: current.prio, sfx });
+    master: master && master.gain.value, effect: current.prio, sfx,
+    // jump to just before the end of the song, to check that it repeats
+    stopTrack: () => musicNode.stop(),
+    nearEnd: (sec = 2) => { const n = musicNode; musicNode = null; n.onended = null; n.stop(); startMusic(audibleRange(musicBuffer)[1] - sec); },
+    // how loud the music output is right now (0 = silent)
+    level: () => { if (!window.__an) { window.__an = actx.createAnalyser(); master.connect(window.__an); }
+      const d = new Float32Array(2048); window.__an.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length); } });
 }
 
 function setMuted(m) {

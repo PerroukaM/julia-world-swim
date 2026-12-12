@@ -98,11 +98,24 @@ if (AC) {
   actx.onstatechange = updateBtn;
 } else btn.hidden = true;
 
-function play() {
+// Loop only the audible part: MP3 files have a few ms of silence at each end.
+function audibleRange(buf) {
+  const d = buf.getChannelData(0), th = 0.002;
+  let a = 0, b = d.length - 1;
+  while (a < b && Math.abs(d[a]) < th) a++;
+  while (b > a && Math.abs(d[b]) < th) b--;
+  return [a / buf.sampleRate, (b + 1) / buf.sampleRate];
+}
+function play(offset = 0) {
   if (!buffer || node || actx.state !== 'running') return updateBtn();
-  node = actx.createBufferSource();
-  node.buffer = buffer; node.loop = true;     // seamless repeat
-  node.connect(gain); node.start();
+  const n = actx.createBufferSource();
+  n.buffer = buffer; n.loop = true;           // seamless repeat
+  [n.loopStart, n.loopEnd] = audibleRange(buffer);
+  n.connect(gain);
+  // if the browser ever stops the track anyway, start it again
+  n.onended = () => { if (node === n) { node = null; play(); } };
+  n.start(0, offset);
+  node = n;
   updateBtn();
 }
 function updateBtn() {
@@ -111,7 +124,7 @@ function updateBtn() {
   btn.classList.toggle('locked', !!locked);
   btn.setAttribute('aria-pressed', String(!muted && !locked));
 }
-function unlock() { if (actx && actx.state === 'suspended' && !document.hidden) actx.resume().then(play); }
+function unlock() { if (actx && actx.state !== 'running' && !document.hidden) actx.resume().then(() => play()).catch(() => {}); }
 ['pointerdown', 'keydown', 'touchend'].forEach((ev) => addEventListener(ev, unlock, { passive: true }));
 btn.addEventListener('click', () => {
   if (!actx) return;
@@ -126,13 +139,22 @@ btn.addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!actx) return;
-  if (document.hidden) actx.suspend(); else actx.resume().then(play);
+  if (document.hidden) actx.suspend(); else actx.resume().then(() => play()).catch(() => {});
 });
+// Safety net: if the music has stopped for any reason, start it again.
+setInterval(() => {
+  if (!actx || document.hidden) return;
+  if (actx.state !== 'running') unlock(); else play();
+}, 3000);
 unlock();   // works straight away where the browser allows autoplay
 updateBtn();
 
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
   window.__standAudio = () => ({ state: actx && actx.state, playing: !!node, loop: node && node.loop,
-    seconds: buffer && Math.round(buffer.duration), vol: gain && +gain.gain.value.toFixed(2), label: btn.textContent });
+    seconds: buffer && Math.round(buffer.duration), vol: gain && +gain.gain.value.toFixed(2), label: btn.textContent,
+    nearEnd: (sec = 2) => { const n = node; node = null; n.onended = null; n.stop(); play(audibleRange(buffer)[1] - sec); },
+    stopTrack: () => node.stop(),
+    level: () => { if (!window.__an) { window.__an = actx.createAnalyser(); gain.connect(window.__an); }
+      const d = new Float32Array(2048); window.__an.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length); } });
 }
 })();
