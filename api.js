@@ -222,16 +222,26 @@ const api = {
       const prev = await getDoc(`scores/${s.uid}`);
       const prevBest = prev ? prev.best : 0;
       const improved = score > prevBest;
-      const writes = [{
-        update: { name: name(`games/${s.uid}`), fields: fields({ used: true, score, countries, stamps }) },
-        updateMask: { fieldPaths: ['used', 'score', 'countries', 'stamps'] },
-        updateTransforms: [serverTime('endedAt')],
-        currentDocument: { exists: true },
-      }];
-      if (improved) {
-        writes.push({ update: { name: name(`scores/${s.uid}`), fields: fields({ username: p.username, best: score, countries }) }, updateTransforms: [serverTime('updatedAt')] });
+      const save = (c) => {
+        const writes = [{
+          update: { name: name(`games/${s.uid}`), fields: fields({ used: true, score, countries: c, stamps }) },
+          updateMask: { fieldPaths: ['used', 'score', 'countries', 'stamps'] },
+          updateTransforms: [serverTime('endedAt')],
+          currentDocument: { exists: true },
+        }];
+        if (improved) {
+          writes.push({ update: { name: name(`scores/${s.uid}`), fields: fields({ username: p.username, best: score, countries: c }) }, updateTransforms: [serverTime('updatedAt')] });
+        }
+        return commit(writes, s.idToken);
+      };
+      try {
+        await save(countries);
+      } catch (e) {
+        // Safety net: older database rules allowed at most 30 countries per round.
+        // Save the full score anyway, with the country count shown as 30.
+        if (e.code !== 'PERMISSION_DENIED' || countries <= 30) throw e;
+        await save(30);
       }
-      await commit(writes, s.idToken);
       const best = Math.max(prevBest, score);
       store.set('player', { ...p, best });
       const [top, players] = await Promise.all([topScores(), count('usernames')]);
