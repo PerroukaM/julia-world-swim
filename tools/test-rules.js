@@ -43,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await req('http://localhost:9099/emulator/v1/projects/demo-julia/accounts', { method: 'DELETE' });
   const admin = await req(`${AUTH}/accounts:signUp?key=k`, { method: 'POST', body: { email: 'admin@example.com', password: 'secret123', returnSecureToken: true } });
   const adminUser = { uid: admin.data.localId, token: admin.data.idToken };
-  const rules = fs.readFileSync(path.join(__dirname, '../firebase/firestore.rules'), 'utf8').replace('PASTE_ADMIN_UID_HERE', adminUser.uid);
+  const rules = fs.readFileSync(path.join(__dirname, '../firebase/firestore.rules'), 'utf8').replace(/request\.auth\.uid in \[[^\]]*\]/, `request.auth.uid in ['${adminUser.uid}']`);
   const put = await req('http://localhost:8085/emulator/v1/projects/demo-julia:securityRules', { method: 'PUT', body: { rules: { files: [{ name: 'firestore.rules', content: rules }] } } });
   check('rules compile and load', ok(put));
 
