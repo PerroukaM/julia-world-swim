@@ -170,6 +170,8 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 .signup-card b { font-size: 16px; color: var(--c); line-height: 1.15; }
 .signup-card span { font-size: 12.5px; color: var(--muted); font-weight: 600; flex: 1; }
 .signup-card i { font-style: normal; font-weight: 900; font-size: 14px; color: var(--c); }
+/* an odd card out (e.g. the 3rd) takes the full width */
+.signup-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (max-width: 340px) { .signups { grid-template-columns: 1fr; } }
 
 /* ── Sound button & music credit ── */

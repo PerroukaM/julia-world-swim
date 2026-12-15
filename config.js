@@ -32,6 +32,7 @@ window.JULIA_CONFIG = {
   signupLinks: [
     { label: "Global Volunteer", sub: "Volunteer abroad · 6–8 weeks", url: "https://aiesec.gr/global-volunteer", color: "#F85A40" },
     { label: "Global Talent", sub: "Professional internship abroad", url: "https://aiesec.gr/global-talent", color: "#0CB9C1" },
+    { label: "Membership", sub: "Join AIESEC at your university", url: "https://aiesec.org/membership", color: "#037EF3" },
   ],
 
   lives: 3,
