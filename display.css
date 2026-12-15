@@ -58,3 +58,4 @@ body.display { overflow: hidden; }
 }
 .music-btn.locked { background: var(--sun, #FFC845); color: var(--navy, #052E5C); border-color: transparent; animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: scale(1.06); } }
+.toast { max-width: 90vw; overflow-wrap: anywhere; text-align: center; }

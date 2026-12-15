@@ -40,6 +40,7 @@ html, body {
 /* ── Screens ── */
 .screen {
   position: absolute; inset: 0; display: grid; place-items: center;
+  grid-template-columns: minmax(0, 1fr);   /* never wider than the screen, even with long names */
   padding: 16px; overflow-y: auto;
   background: linear-gradient(180deg, rgba(3,126,243,.25), rgba(11,37,69,.55));
   animation: fade .25s ease;
@@ -115,9 +116,9 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 .board li:nth-child(1)::before { background: var(--sun); }
 .board li:nth-child(2)::before { background: #D6DEE8; }
 .board li:nth-child(3)::before { background: #F2B98A; }
-.board li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board li .c { color: var(--muted); font-size: 13px; font-weight: 600; }
-.board li .s { color: var(--blue); font-weight: 900; min-width: 3ch; text-align: right; }
+.board li .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* long names end in … */
+.board li .c { color: var(--muted); font-size: 13px; font-weight: 600; flex: 0 0 auto; white-space: nowrap; }
+.board li .s { color: var(--blue); font-weight: 900; min-width: 3ch; text-align: right; flex: 0 0 auto; white-space: nowrap; }
 .board li.me { outline: 3px solid var(--sun); }
 .board .empty { justify-content: center; color: var(--muted); }
 .board .empty::before { display: none; }
@@ -180,3 +181,4 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 .credit { margin: 12px 0 0; text-align: center; font-size: 11px; font-weight: 600; color: #9AA8BA; }
 /* keep cards clear of the sound button */
 .screen { padding-top: max(64px, calc(env(safe-area-inset-top) + 56px)); }
+.player, .best, .rank { overflow-wrap: anywhere; }  /* very long names wrap instead of spilling out */
