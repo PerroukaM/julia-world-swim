@@ -1,7 +1,7 @@
 // Stand screen: big QR code to the game + live leaderboard.
 (() => {
 'use strict';
-const C = Object.assign({ leaderboardSize: 10, leaderboardRefreshSeconds: 8 }, window.JULIA_CONFIG || {});
+const C = Object.assign({ leaderboardSize: 50, leaderboardRefreshSeconds: 8 }, window.JULIA_CONFIG || {});
 const { REGIONS, drawJulia, drawBackground, makeBubbles, brand, brandReady } = window.JuliaArt;
 const api = window.JuliaAPI;
 const $ = (s) => document.querySelector(s);
@@ -52,6 +52,17 @@ async function refresh() {
 }
 refresh();
 setInterval(refresh, Math.max(3, C.leaderboardRefreshSeconds) * 1000);
+
+// Nobody scrolls the stand screen, so a long leaderboard scrolls itself: a page
+// every 6 seconds, back to the top at the end. Touching or scrolling it pauses this.
+let scrollPause = 0;
+['wheel', 'pointerdown', 'touchstart'].forEach((ev) => $('#board').addEventListener(ev, () => { scrollPause = Date.now() + 20000; }, { passive: true }));
+setInterval(() => {
+  const el = $('#board');
+  if (Date.now() < scrollPause || el.scrollHeight <= el.clientHeight + 2) return;
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+  el.scrollTo({ top: atEnd ? 0 : el.scrollTop + el.clientHeight * 0.8, behavior: 'smooth' });
+}, 6000);
 
 // ── Ocean background with Julia swimming past ───────────────
 const canvas = $('#bg'), ctx = canvas.getContext('2d');

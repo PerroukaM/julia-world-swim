@@ -182,3 +182,16 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 /* keep cards clear of the sound button */
 .screen { padding-top: max(64px, calc(env(safe-area-inset-top) + 56px)); }
 .player, .best, .rank { overflow-wrap: anywhere; }  /* very long names wrap instead of spilling out */
+
+/* ── Long leaderboards: about 10 rows visible, the rest scroll ── */
+.board { position: relative; }
+.board.scroll {
+  max-height: 440px; overflow-y: auto; overscroll-behavior: contain;
+  padding: 3px 6px 3px 3px;            /* room for the "you" outline */
+  scrollbar-width: thin; scrollbar-color: #9DBCE6 #EEF4FC;
+  border-top: 1px solid #E6EEF8; border-bottom: 1px solid #E6EEF8;
+}
+.board.scroll::-webkit-scrollbar { width: 6px; }
+.board.scroll::-webkit-scrollbar-track { background: #EEF4FC; border-radius: 3px; }
+.board.scroll::-webkit-scrollbar-thumb { background: #9DBCE6; border-radius: 3px; }
+.scroll-hint { margin: -6px 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); }

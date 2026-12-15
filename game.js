@@ -6,7 +6,7 @@ const params = new URLSearchParams(location.search);
 const C = Object.assign({
   eventName: '',
   lives: 3,
-  leaderboardSize: 10,
+  leaderboardSize: 50,
   leaderboardRefreshSeconds: 8,
   consentText: 'I agree to be contacted about exchange opportunities.',
   phonePlaceholder: '+351 912 345 678',
@@ -611,6 +611,18 @@ function renderBoard(el, board) {
   el.innerHTML = top.map((s) =>
     `<li class="${api.isMe(s) ? 'me' : ''}"><span class="n">${esc(s.username)}</span><span class="c">${s.countries} 🌍</span><span class="s">${s.score}</span></li>`
   ).join('');
+  // more than 10 players: the list scrolls (see .board.scroll)
+  el.classList.toggle('scroll', top.length > 10);
+  const hint = el.nextElementSibling;
+  if (hint && hint.classList.contains('scroll-hint')) {
+    hint.hidden = top.length <= 10;
+    hint.textContent = `Top ${top.length} · scroll for more ↓`;
+  }
+}
+// Scroll a leaderboard list so the player's own row is in view.
+function showMyRow(el) {
+  const me = el.querySelector('.me');
+  if (me && el.scrollHeight > el.clientHeight) el.scrollTop = me.offsetTop - el.clientHeight / 2 + me.offsetHeight / 2;
 }
 
 function renderBest(board) {
@@ -656,6 +668,7 @@ async function showResults(submitted) {
     else $('#rankLine').textContent = `Your best is ${r.best}${where ? ` (${where})` : ''}. Beat it!`;
     lastBoard = { ok: true, players: r.players, top: r.top };
     renderBoard($('#overBoard'), lastBoard);
+    showMyRow($('#overBoard'));
     renderBest(lastBoard);
   } else {
     $('#rankLine').className = 'rank warn';
@@ -754,7 +767,7 @@ $('#signupBox').hidden = !(C.signupLinks || []).length;
 $('#demoNote').hidden = !api.demo;
 $('#playBtn').addEventListener('click', startGame);
 $('#againBtn').addEventListener('click', startGame);
-$('#boardBtn').addEventListener('click', () => { renderBoard($('#fullBoard'), lastBoard); show('#boardScreen'); });
+$('#boardBtn').addEventListener('click', () => { renderBoard($('#fullBoard'), lastBoard); show('#boardScreen'); showMyRow($('#fullBoard')); });
 document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', goMenu));
 $('#muteBtn').addEventListener('click', () => setMuted(!muted));
 setMuted(muted);

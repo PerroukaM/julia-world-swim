@@ -26,7 +26,11 @@ body.display { overflow: hidden; }
 .pulse.off { background: #9AA7B8; animation: none; }
 @keyframes pulse { 50% { opacity: .55; } }
 
-.board.big { flex: 1; margin: 2vmin 0 1vmin; display: flex; flex-direction: column; gap: .6vmin; }
+.board.big { flex: 1; min-height: 0; margin: 2vmin 0 1vmin; display: flex; flex-direction: column; gap: .6vmin; overflow-y: auto; padding-right: .8vmin;
+  scrollbar-width: thin; scrollbar-color: #9DBCE6 transparent; }
+.board.big::-webkit-scrollbar { width: .8vmin; }
+.board.big::-webkit-scrollbar-thumb { background: #9DBCE6; border-radius: 1vmin; }
+.board.big li { flex: 0 0 auto; }
 .board.big li { font-size: 3.1vmin; padding: 1.1vmin 1.8vmin; border-radius: 1.8vmin; gap: 2vmin; transition: background .4s; }
 .board.big li::before { width: 5vmin; height: 5vmin; font-size: 2.4vmin; }
 .board.big li .c { font-size: 2.3vmin; }

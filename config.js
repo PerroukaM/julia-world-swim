@@ -36,6 +36,6 @@ window.JULIA_CONFIG = {
   ],
 
   lives: 3,
-  leaderboardSize: 10,
+  leaderboardSize: 50,           // players shown; more than 10 scroll
   leaderboardRefreshSeconds: 8,   // how often phones and the stand screen refresh the leaderboard
 };

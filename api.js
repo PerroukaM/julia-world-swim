@@ -100,7 +100,8 @@ async function commit(writes, token) {
   return http(`${DOCS}:commit`, { method: 'POST', token, body: { writes } });
 }
 
-async function topScores(limit = 20) {
+const BOARD_SIZE = Math.max(10, Math.min(100, C.leaderboardSize || 50));
+async function topScores(limit = BOARD_SIZE) {
   const rows = await http(`${DOCS}:runQuery`, { method: 'POST', body: { structuredQuery: {
     from: [{ collectionId: 'scores' }],
     // Sorting on one field only: two fields would need a custom index in Firestore.
@@ -112,6 +113,20 @@ async function topScores(limit = 20) {
     return { id: r.document.name.split('/').pop().slice(0, 8), username: d.username, score: d.best, countries: d.countries || 0, at: d.updatedAt || '' };
   }).sort((a, b) => b.score - a.score || String(a.at).localeCompare(String(b.at))); // ties: who got there first
 }
+// The most recent leaderboard change: one read, so phones and the stand screen only
+// download the full list when a score has changed (keeps within Firebase's free reads).
+async function latestScoreChange() {
+  const rows = await http(`${DOCS}:runQuery`, { method: 'POST', body: { structuredQuery: {
+    from: [{ collectionId: 'scores' }],
+    orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'DESCENDING' }],
+    limit: 1,
+  } } });
+  const d = rows.find((r) => r.document);
+  return d ? d.document.name + '@' + (d.document.fields.updatedAt?.timestampValue || '') : 'none';
+}
+let boardCache = null;   // { top, stamp, at }
+const FULL_REFRESH_MS = 120000;   // re-download anyway every 2 minutes (e.g. after an admin deletes a score)
+
 async function count(collectionId, where) {
   const q = { from: [{ collectionId }] };
   if (where) q.where = where;
@@ -125,7 +140,7 @@ const demo = {
   save: (list) => store.set('demo-players', list),
   board() {
     const list = demo.players().filter((p) => p.best > 0).sort((a, b) => b.best - a.best);
-    return { ok: true, players: demo.players().length, top: list.slice(0, 20).map((p) => ({ id: p.uid.slice(0, 8), username: p.username, score: p.best, countries: p.countries })) };
+    return { ok: true, players: demo.players().length, top: list.slice(0, BOARD_SIZE).map((p) => ({ id: p.uid.slice(0, 8), username: p.username, score: p.best, countries: p.countries })) };
   },
 };
 
@@ -234,6 +249,7 @@ const api = {
       await commit(writes, s.idToken);
       const best = Math.max(prevBest, score);
       store.set('player', { ...p, best });
+      boardCache = null;   // the list just changed
       const [top, players] = await Promise.all([topScores(), count('usernames')]);
       let rank = null;
       if (best > 0) {
@@ -249,8 +265,11 @@ const api = {
   async leaderboard() {
     if (api.demo) return demo.board();
     try {
-      const [top, players] = await Promise.all([topScores(), count('usernames')]);
-      return { ok: true, top, players };
+      const [stamp, players] = await Promise.all([latestScoreChange(), count('usernames')]);
+      if (!boardCache || boardCache.stamp !== stamp || Date.now() - boardCache.at > FULL_REFRESH_MS) {
+        boardCache = { top: await topScores(), stamp, at: Date.now() };
+      }
+      return { ok: true, top: boardCache.top, players };
     } catch (e) {
       return { ok: false, error: e.code || 'network' };
     }
