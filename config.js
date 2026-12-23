@@ -35,7 +35,7 @@ window.JULIA_CONFIG = {
     { label: "Global Talent", logo: "assets/brand/global-talent.png", sub: "Professional internship abroad", url: "https://aiesec.gr/global-talent", color: "#0CB9C1" },
     // Global Teacher (logo ready): add its signup link and uncomment to show it
     // { label: "Global Teacher", logo: "assets/brand/global-teacher.png", sub: "Teach abroad", url: "", color: "#F48924" },
-    { label: "Membership", logo: "assets/logo.png", sub: "Join AIESEC at your university", url: "https://aiesec.org/membership", color: "#037EF3" },
+    { label: "Membership", logo: "assets/brand/aiesec-member.png", sub: "Join AIESEC at your university", url: "https://aiesec.org/membership", color: "#037EF3" },
   ],
 
   lives: 3,
