@@ -7,8 +7,13 @@ const api = window.JuliaAPI;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Texts that differ in the recruitment version (data-t="key")
+document.querySelectorAll('[data-t]').forEach((el) => { const v = C.texts && C.texts[el.dataset.t]; if (v != null) el.innerHTML = v; });
+if (C.texts && C.texts.title) document.title = C.texts.title + ' · Stand screen';
+
 // ── QR to the game ──────────────────────────────────────────
-const gameUrl = C.gameUrl || new URL('./', location.href).href;
+// (the recruitment stand screen points to the recruitment game, under /rec/)
+const gameUrl = C.gameUrl ? new URL(C.mode ? C.mode + '/' : './', C.gameUrl.replace(/\/?$/, '/')).href : new URL('./', location.href).href;
 const qr = qrcode(0, 'M');
 qr.addData(gameUrl); qr.make();
 $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
@@ -43,7 +48,7 @@ async function refresh() {
   $('#board').innerHTML = top.length
     ? top.map((s) => {
       const fresh = previous && previous[s.username] !== s.score;
-      return `<li class="${fresh ? 'fresh' : ''}"><span class="n">${esc(s.username)}</span><span class="c">${s.countries} 🌍</span><span class="s">${s.score}</span></li>`;
+      return `<li class="${fresh ? 'fresh' : ''}"><span class="n">${esc(s.username)}</span><span class="c">${s.countries} ${(C.texts && C.texts.itemIcon) || '🌍'}</span><span class="s">${s.score}</span></li>`;
     }).join('')
     : '<li class="empty">No scores yet. Scan the code and be the first!</li>';
   if (previous && top[0] && previous[top[0].username] !== top[0].score) toast(`🥇 ${top[0].username} takes #1 with ${top[0].score}!`);

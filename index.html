@@ -32,7 +32,7 @@
         <div class="brandbar"><img class="logo" alt="AIESEC" data-brand="logo"><span class="logo-text">AIESEC</span></div>
         <canvas class="hero" width="640" height="240"></canvas>
         <h1>Julia's <span>World Swim</span></h1>
-        <p class="lead">Sign up once to play and join the <b>live leaderboard</b>. Top players get <b>priority</b> for an AIESEC exchange!</p>
+        <p class="lead" data-t="lead">Sign up once to play and join the <b>live leaderboard</b>. Top players get <b>priority</b> for an AIESEC exchange!</p>
         <form id="regForm" class="reg-form" novalidate>
           <label>Username
             <input id="regUser" name="username" maxlength="18" autocomplete="nickname" autocapitalize="off" placeholder="e.g. SeaExplorer" required>
@@ -62,7 +62,7 @@
         <p class="player">Playing as <b id="whoName"></b><span id="whoBest"></span></p>
         <ul class="howto">
           <li><span>👆</span>Drag up &amp; down to swim</li>
-          <li><span>🌍</span>Stamps = points, new countries = bonus</li>
+          <li><span data-t="ruleIcon">🌍</span><span class="rule-text" data-t="rule">Stamps = points, new countries = bonus</span></li>
           <li><span>⭐</span>Stars = +50, hearts = extra life</li>
           <li><span>🥤</span>Dodge trash: 3 hits and it's over</li>
         </ul>
@@ -88,8 +88,8 @@
         <ol id="overBoard" class="board"></ol>
         <p class="scroll-hint" hidden></p>
         <div id="signupBox" class="signup-box">
-          <h3>Ready for the real journey? ✈️</h3>
-          <p>Top players get <b>priority</b>. Go on an exchange or become an AIESEC member:</p>
+          <h3 data-t="signupTitle">Ready for the real journey? ✈️</h3>
+          <p data-t="signupText">Top players get <b>priority</b>. Sign up for an AIESEC exchange:</p>
           <div id="signups" class="signups"></div>
         </div>
         <button id="againBtn" class="btn big">Play again</button>

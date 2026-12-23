@@ -9,6 +9,8 @@ rules_version = '2';
 //   games/{uid}        the player's current round (start time, then the result)
 //   scores/{uid}       public leaderboard: username + best score
 //   rounds/{id}        every finished round: who, score, when (only admins can read)
+//   rec_players, rec_usernames, rec_games, rec_scores, rec_rounds
+//                      the same, for the recruitment version (/rec/)
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -24,97 +26,148 @@ service cloud.firestore {
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function validName(n) { return n is string && n.matches('^[\\p{L}\\p{N} ._-]{2,18}$'); }
 
+    // Each rule below is a function of the data prefix p: '' for the main game
+    // (exchange programs), 'rec_' for the recruitment version. The match blocks
+    // at the end apply them to both sets of collections.
+    function at(p, col, id) { return /databases/$(database)/documents/$(p + col)/$(id); }
+
     // ── Players (private) ──────────────────────────────────────
-    match /players/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      // Created together with usernames/{name} in one batch.
-      allow create: if isOwner(uid)
+    function canReadPlayer(uid) { return isOwner(uid) || isAdmin(); }
+    // Created together with usernames/{name} in one batch.
+    function canCreatePlayer(p, uid) {
+      return isOwner(uid)
         && request.resource.data.keys().hasOnly(['username', 'phone', 'consent', 'createdAt'])
         && validName(request.resource.data.username)
         && request.resource.data.phone is string
         && request.resource.data.phone.matches('^\\+?[0-9]{7,15}$')
         && request.resource.data.consent == true
         && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username.lower())).data.uid == uid;
-      allow update: if false;
-      allow delete: if isAdmin();
+        && getAfter(at(p, 'usernames', request.resource.data.username.lower())).data.uid == uid;
     }
 
     // ── Usernames (public, unique) ─────────────────────────────
-    match /usernames/{name} {
-      allow read: if true;
-      // A doc that already exists can't be created again, so names are unique.
-      // One name per player: the player's profile must not exist yet.
-      allow create: if signedIn()
+    // A doc that already exists can't be created again, so names are unique.
+    // One name per player: the player's profile must not exist yet.
+    function canCreateUsername(p, name) {
+      return signedIn()
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid
-        && !exists(/databases/$(database)/documents/players/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data.username.lower() == name;
-      allow update: if false;
-      allow delete: if isAdmin();
+        && !exists(at(p, 'players', request.auth.uid))
+        && getAfter(at(p, 'players', request.auth.uid)).data.username.lower() == name;
     }
 
     // ── Rounds ─────────────────────────────────────────────────
-    match /games/{uid} {
-      function isStart() {
-        return exists(/databases/$(database)/documents/players/$(uid))
-          && request.resource.data.keys().hasOnly(['startedAt', 'used'])
-          && request.resource.data.startedAt == request.time
-          && request.resource.data.used == false;
-      }
-      // Finishing: once per round, and no more points than the time played allows.
-      // Even a perfect run at top speed earns well under 200 points a second.
-      function isFinish() {
-        let d = request.resource.data;
-        return resource != null
-          && resource.data.used == false
-          && d.used == true
-          && d.startedAt == resource.data.startedAt
-          && d.keys().hasOnly(['startedAt', 'used', 'score', 'countries', 'stamps', 'endedAt'])
-          && d.endedAt == request.time
-          && d.score is int && d.score >= 0 && d.score <= 1000000
-          && d.score * 1000 <= (request.time.toMillis() - resource.data.startedAt.toMillis()) * 200 + 300000
-          && d.countries is int && d.countries >= 0 && d.countries <= 200   // 112 countries in the game
-          && d.stamps is int && d.stamps >= 0;
-      }
-      allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && isStart();
-      allow update: if isOwner(uid) && (isStart() || isFinish());
-      allow delete: if isAdmin();
+    function isStart(p, uid) {
+      return exists(at(p, 'players', uid))
+        && request.resource.data.keys().hasOnly(['startedAt', 'used'])
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.used == false;
+    }
+    // Finishing: once per round, and no more points than the time played allows.
+    // Even a perfect run at top speed earns well under 200 points a second.
+    function isFinish() {
+      let d = request.resource.data;
+      return resource != null
+        && resource.data.used == false
+        && d.used == true
+        && d.startedAt == resource.data.startedAt
+        && d.keys().hasOnly(['startedAt', 'used', 'score', 'countries', 'stamps', 'endedAt'])
+        && d.endedAt == request.time
+        && d.score is int && d.score >= 0 && d.score <= 1000000
+        && d.score * 1000 <= (request.time.toMillis() - resource.data.startedAt.toMillis()) * 200 + 300000
+        && d.countries is int && d.countries >= 0 && d.countries <= 200   // 112 countries / 35 values in the game
+        && d.stamps is int && d.stamps >= 0;
     }
 
     // ── Leaderboard (public) ───────────────────────────────────
-    match /scores/{uid} {
-      allow read: if true;
-      // Only written in the same batch that finishes a round, with that round's
-      // score, and only when it beats the player's previous best.
-      allow create, update: if isOwner(uid)
+    // Only written in the same batch that finishes a round, with that round's
+    // score, and only when it beats the player's previous best.
+    function canWriteScore(p, uid) {
+      let game = getAfter(at(p, 'games', uid)).data;
+      return isOwner(uid)
         && request.resource.data.keys().hasOnly(['username', 'best', 'countries', 'updatedAt'])
-        && request.resource.data.username == get(/databases/$(database)/documents/players/$(uid)).data.username
+        && request.resource.data.username == get(at(p, 'players', uid)).data.username
         && request.resource.data.updatedAt == request.time
-        && get(/databases/$(database)/documents/games/$(uid)).data.used == false
-        && getAfter(/databases/$(database)/documents/games/$(uid)).data.used == true
-        && request.resource.data.best == getAfter(/databases/$(database)/documents/games/$(uid)).data.score
-        && request.resource.data.countries == getAfter(/databases/$(database)/documents/games/$(uid)).data.countries
+        && get(at(p, 'games', uid)).data.used == false
+        && game.used == true
+        && request.resource.data.best == game.score
+        && request.resource.data.countries == game.countries
         && (resource == null || request.resource.data.best > resource.data.best);
-      allow delete: if isAdmin();
     }
 
     // ── Round history (admins only) ────────────────────────────
     // One document per finished round, low scores included, written in the same
     // batch that finishes the round and holding exactly that round's result.
-    match /rounds/{rid} {
-      function game() { return getAfter(/databases/$(database)/documents/games/$(request.auth.uid)).data; }
-      allow read, delete: if isAdmin();
-      allow create: if signedIn()
+    function canCreateRound(p) {
+      let game = getAfter(at(p, 'games', request.auth.uid)).data;
+      return signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'score', 'countries', 'stamps', 'endedAt'])
         && request.resource.data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/games/$(request.auth.uid)).data.used == false
-        && game().used == true
-        && request.resource.data.score == game().score
-        && request.resource.data.countries == game().countries
-        && request.resource.data.stamps == game().stamps
+        && get(at(p, 'games', request.auth.uid)).data.used == false
+        && game.used == true
+        && request.resource.data.score == game.score
+        && request.resource.data.countries == game.countries
+        && request.resource.data.stamps == game.stamps
         && request.resource.data.endedAt == request.time;
+    }
+
+    // ── Main game (exchange programs) ──────────────────────────
+    match /players/{uid} {
+      allow read: if canReadPlayer(uid);
+      allow create: if canCreatePlayer('', uid);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /usernames/{name} {
+      allow read: if true;
+      allow create: if canCreateUsername('', name);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /games/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && isStart('', uid);
+      allow update: if isOwner(uid) && (isStart('', uid) || isFinish());
+      allow delete: if isAdmin();
+    }
+    match /scores/{uid} {
+      allow read: if true;
+      allow create, update: if canWriteScore('', uid);
+      allow delete: if isAdmin();
+    }
+    match /rounds/{rid} {
+      allow read, delete: if isAdmin();
+      allow create: if canCreateRound('');
+      allow update: if false;
+    }
+
+    // ── Recruitment version (same rules, rec_ collections) ─────
+    match /rec_players/{uid} {
+      allow read: if canReadPlayer(uid);
+      allow create: if canCreatePlayer('rec_', uid);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /rec_usernames/{name} {
+      allow read: if true;
+      allow create: if canCreateUsername('rec_', name);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /rec_games/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && isStart('rec_', uid);
+      allow update: if isOwner(uid) && (isStart('rec_', uid) || isFinish());
+      allow delete: if isAdmin();
+    }
+    match /rec_scores/{uid} {
+      allow read: if true;
+      allow create, update: if canWriteScore('rec_', uid);
+      allow delete: if isAdmin();
+    }
+    match /rec_rounds/{rid} {
+      allow read, delete: if isAdmin();
+      allow create: if canCreateRound('rec_');
       allow update: if false;
     }
   }

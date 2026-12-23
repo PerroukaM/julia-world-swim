@@ -20,6 +20,21 @@ const REGIONS = [
   { name: 'Pacific Ocean',      top: '#4E9BF5', bot: '#122B6B', countries: inSea(4) },
 ];
 
+// Recruitment version: the "countries" are AIESEC values & skills, one sea per group.
+// ITEM_COLOR gives each item its group's colour for the bubble Julia collects.
+const ITEMS = window.JULIA_CONFIG && window.JULIA_CONFIG.items;
+const ITEM_COLOR = {};
+if (ITEMS && ITEMS.length) {
+  const seas = REGIONS.slice();
+  REGIONS.length = 0;
+  ITEMS.forEach((grp, i) => {
+    const sea = seas[i % seas.length];
+    REGIONS.push({ name: grp.group, top: sea.top, bot: sea.bot, countries: grp.list.slice(), color: grp.color });
+    grp.list.forEach((item) => { ITEM_COLOR[item] = grp.color || '#037EF3'; });
+  });
+}
+const itemColor = (name) => ITEM_COLOR[name];
+
 // Same version tag as this script, so a new deploy also loads new flags.
 const VERSION = (document.currentScript && new URL(document.currentScript.src, location.href).searchParams.get('v')) || '';
 const flagSprite = new Image();
@@ -259,5 +274,5 @@ function drawJulia(g, x, y, s, tilt, t, hurt = false) {
   g.restore();
 }
 
-window.JuliaArt = { REGIONS, flagsReady, flagsLoaded, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath };
+window.JuliaArt = { REGIONS, itemColor, flagsReady, flagsLoaded, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath };
 })();

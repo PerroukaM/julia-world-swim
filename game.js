@@ -11,8 +11,10 @@ const C = Object.assign({
   consentText: 'I agree to be contacted about exchange opportunities.',
   phonePlaceholder: '+351 912 345 678',
 }, window.JULIA_CONFIG || {});
+C.texts = C.texts || {};
+const T = (key, fallback) => (C.texts[key] != null ? C.texts[key] : fallback);
 
-const { REGIONS, flagsLoaded, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath: roundRect } = window.JuliaArt;
+const { REGIONS, itemColor, flagsLoaded, drawJulia, paintFlag, drawBackground, makeBubbles, brand, brandReady, roundRectPath: roundRect } = window.JuliaArt;
 const api = window.JuliaAPI;
 const storageKey = 'julia-world-swim';
 
@@ -46,7 +48,37 @@ const juliaX = () => Math.max(W * 0.2, juliaSize() * 2.45);  // room for the tai
 
 // ── Drawing: stamps, trash, star ────────────────────────────
 
+// Recruitment version: a value/skill bubble with its text (up to 3 words, 1–2 lines).
+function drawWordBubble(g, e, t, color) {
+  const r = e.r;
+  g.save();
+  g.translate(e.x, e.y);
+  const pulse = 1 + Math.sin(t * 4 + e.ph) * 0.04;
+  g.scale(pulse, pulse);
+  const words = e.country.split(' ');
+  const lines = words.length >= 3 ? [words.slice(0, words.length - 1).join(' '), words[words.length - 1]]
+    : words.length === 2 && e.country.length > 12 ? words : [e.country];
+  const fs = Math.max(12, r * 0.46);
+  g.font = `900 ${fs}px Nunito, ui-rounded, system-ui, sans-serif`;
+  const tw = Math.max(...lines.map((l) => g.measureText(l).width));
+  const lh = fs * 1.1, w = Math.max(r * 1.9, tw + fs * 1.3), h = Math.max(r * 1.5, lines.length * lh + fs * 0.9);
+  // glow
+  g.fillStyle = 'rgba(255,255,255,.2)';
+  roundRect(g, -w / 2 - r * 0.2, -h / 2 - r * 0.2, w + r * 0.4, h + r * 0.4, (h + r * 0.4) / 2); g.fill();
+  g.fillStyle = color;
+  roundRect(g, -w / 2, -h / 2, w, h, Math.min(h / 2, fs * 1.4)); g.fill();
+  g.lineWidth = Math.max(3, r * 0.11); g.strokeStyle = '#fff'; g.stroke();
+  // shine
+  g.fillStyle = 'rgba(255,255,255,.22)';
+  g.beginPath(); g.ellipse(-w * 0.22, -h * 0.28, w * 0.22, h * 0.12, -0.15, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, 0, (i - (lines.length - 1) / 2) * lh + 1));
+  g.restore();
+}
+
 function drawStamp(g, e, t) {
+  const color = itemColor && itemColor(e.country);
+  if (color) return drawWordBubble(g, e, t, color);
   const r = e.r;
   g.save();
   g.translate(e.x, e.y);
@@ -358,7 +390,7 @@ function collide(g, e, jx, jy, s) {
     const pts = 10 * g.mult + (isNew ? 20 : 0);
     g.score += pts;
     addBurst(e.x, e.y, '#FFFFFF');
-    addFloat(e.x, e.y - e.r, isNew ? `New country! +${pts}` : `+${pts}`, isNew ? '#FFE27A' : '#fff', isNew);
+    addFloat(e.x, e.y - e.r, isNew ? `${T('newItem', 'New country!')} +${pts}` : `+${pts}`, isNew ? '#FFE27A' : '#fff', isNew);
     (isNew ? sfx.country : sfx.collect)();
   } else if (e.type === 'heart') {
     g.lives = Math.min(C.lives, g.lives + 1); g.hearts++;
@@ -503,7 +535,7 @@ function render() {
     const y = H * 0.22;
     ctx.font = `800 ${clamp(U * 0.32, 13, 18)}px Nunito, ui-rounded, system-ui, sans-serif`;
     ctx.fillStyle = 'rgba(255,255,255,.85)';
-    ctx.fillText('NOW ENTERING', W / 2, y - clamp(U * 0.5, 18, 28));
+    ctx.fillText(T('bannerPrefix', 'NOW ENTERING'), W / 2, y - clamp(U * 0.5, 18, 28));
     ctx.font = `900 ${clamp(U * 0.7, 26, 44)}px Nunito, ui-rounded, system-ui, sans-serif`;
     ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(11,37,69,.35)';
     ctx.strokeText(G.banner.text, W / 2, y); ctx.fillStyle = '#fff'; ctx.fillText(G.banner.text, W / 2, y);
@@ -609,7 +641,7 @@ function renderBoard(el, board) {
   const top = board.top.slice(0, C.leaderboardSize);
   if (!top.length) { el.innerHTML = '<li class="empty">No scores yet. Be the first!</li>'; return; }
   el.innerHTML = top.map((s) =>
-    `<li class="${api.isMe(s) ? 'me' : ''}"><span class="n">${esc(s.username)}</span><span class="c">${s.countries} 🌍</span><span class="s">${s.score}</span></li>`
+    `<li class="${api.isMe(s) ? 'me' : ''}"><span class="n">${esc(s.username)}</span><span class="c">${s.countries} ${T('itemIcon', '🌍')}</span><span class="s">${s.score}</span></li>`
   ).join('');
   // more than 10 players: the list scrolls (see .board.scroll)
   el.classList.toggle('scroll', top.length > 10);
@@ -651,8 +683,12 @@ async function showResults(submitted) {
   $('#overTitle').textContent = 'Game over: too much plastic! 🥤';
   $('#finalScore').textContent = g.score;
   const n = g.visited.size;
-  $('#overStats').textContent = `${fmtDistance(distance(g))} swum · ${n} ${n === 1 ? 'country' : 'countries'} · ${g.stamps} stamps${g.stars ? ` · ${g.stars} ⭐` : ''}`;
-  $('#chips').innerHTML = [...g.visited.keys()].map((c) => `<span class="chip"><img alt="" src="${flagDataUrl(c)}">${esc(c)}</span>`).join('');
+  $('#overStats').textContent = `${fmtDistance(distance(g))} swum · ${n} ${n === 1 ? T('itemOne', 'country') : T('itemMany', 'countries')} · ${g.stamps} stamps${g.stars ? ` · ${g.stars} ⭐` : ''}`;
+  $('#chips').innerHTML = [...g.visited.keys()].map((c) => {
+    const color = itemColor && itemColor(c);
+    const mark = color ? `<i class="dot" style="background:${esc(color)}"></i>` : `<img alt="" src="${flagDataUrl(c)}">`;
+    return `<span class="chip">${mark}${esc(c)}</span>`;
+  }).join('');
   $('#rankLine').textContent = 'Saving your score…';
   $('#rankLine').className = 'rank';
   submitting = true;
@@ -686,7 +722,7 @@ async function showResults(submitted) {
 const regErrors = {
   invalid_username: 'Usernames are 2 to 18 letters, numbers, spaces, dots, dashes or underscores.',
   invalid_phone: 'Please enter a valid phone number, with country code (e.g. +351…).',
-  consent_required: 'Please tick the box so we can contact you about your exchange.',
+  consent_required: T('consentRequired', 'Please tick the box so we can contact you about your exchange.'),
   username_taken: 'That username is taken. Try another one!',
   phone_registered: 'This number is already registered with another username. Use that username to sign in.',
   network: 'No connection. Check your internet and try again.',
@@ -758,6 +794,10 @@ function renderHero() {
 
 // ── Wire up ─────────────────────────────────────────────────
 $('#eventName').textContent = C.eventName;
+// Texts that differ in the recruitment version (data-t="key" in index.html)
+document.querySelectorAll('[data-t]').forEach((el) => { const v = C.texts[el.dataset.t]; if (v != null) el.innerHTML = v; });
+if (C.texts.title) document.title = C.texts.title;
+if (C.texts.description) document.querySelector('meta[name="description"]')?.setAttribute('content', C.texts.description);
 $('#consentText').textContent = C.consentText;
 $('#regPhone').placeholder = C.phonePlaceholder;
 if (C.privacyUrl) { $('#privacyLink').href = C.privacyUrl; $('#privacyLink').hidden = false; }

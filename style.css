@@ -197,3 +197,5 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 .board.scroll::-webkit-scrollbar-track { background: #EEF4FC; border-radius: 3px; }
 .board.scroll::-webkit-scrollbar-thumb { background: #9DBCE6; border-radius: 3px; }
 .scroll-hint { margin: -6px 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.howto span.rule-text { font-size: inherit; }
+.chip .dot { width: 14px; height: 14px; margin: 0 0 0 4px; border-radius: 50%; display: inline-block; }

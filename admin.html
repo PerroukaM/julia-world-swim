@@ -40,6 +40,13 @@
     table.inner tr.top td { font-weight: 800; }
     .admin-logo { height: 30px; display: block; margin-bottom: 10px; }
     .note { background: #FFF4D6; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+    .tabs { display: flex; gap: 6px; margin: 0 0 14px; border-bottom: 2px solid #E3EAF3; }
+    .tabs button { border: 0; background: none; padding: 10px 16px; font: inherit; font-weight: 800; font-size: 15px; color: #6B7A90;
+      cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+    .tabs button.on { color: #037EF3; border-bottom-color: #037EF3; }
+    html.dark .tabs { border-bottom-color: #263447; }
+    html.dark .tabs button { color: #93A1B5; }
+    html.dark .tabs button.on { color: #5AA8FF; border-bottom-color: #5AA8FF; }
     .theme-btn { position: fixed; top: 14px; right: 14px; z-index: 5; width: 44px; height: 44px; border-radius: 50%; border: 0;
       font-size: 20px; cursor: pointer; background: #fff; box-shadow: 0 2px 8px rgba(0,20,60,.2); }
 
@@ -80,6 +87,10 @@
       </form>
 
       <div id="panel" hidden>
+        <div class="tabs" role="tablist">
+          <button type="button" data-game="programs">✈️ Programs</button>
+          <button type="button" data-game="rec">✨ Recruitment</button>
+        </div>
         <div class="toolbar">
           <p id="summary" class="stats"></p>
           <div class="row" style="margin:0">
@@ -91,10 +102,11 @@
           </div>
         </div>
         <p class="hint small" style="margin-top:14px">One row per person: accounts with the same phone number are grouped, keeping the highest score. Click “rounds” to see the date/time of every round.</p>
+        <p id="recNote" class="note" hidden>The recruitment game's data isn't available yet: publish the latest database rules (firebase/firestore.rules) in the Firebase console.</p>
         <p id="historyNote" class="note" hidden>Round history isn't available yet: publish the latest database rules (firebase/firestore.rules) in the Firebase console. Until then only each account's last round is shown.</p>
         <div class="scroll">
           <table>
-            <thead><tr><th>#</th><th>Username</th><th>Phone</th><th>Best</th><th>Countries</th><th>Rounds</th><th>Last played</th><th>Registered</th></tr></thead>
+            <thead><tr><th>#</th><th>Username</th><th>Phone</th><th>Best</th><th id="itemHead">Countries</th><th>Rounds</th><th>Last played</th><th>Registered</th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>

@@ -74,3 +74,11 @@ vendor/qrcode.js        QR generator (qrcode-generator, MIT)
 
 Flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT).
 Music: “Take Off” by Luke Bergs & Waesto, from Free To Use Music (freetouse.com); credited in the game.
+
+## Recruitment version (`/rec/`)
+
+The same game at `…/julia-world-swim/rec/` (stand screen: `…/rec/display.html`), for recruitment:
+Julia collects AIESEC values & skills instead of flags, the results screen links only to membership,
+and it keeps its own players, leaderboard and history (Firestore collections starting with `rec_`).
+Its words, texts and link are in `config.js` → `modes.rec`. The admin page has a tab for each version.
+The deploy builds the `/rec/` pages with `tools/build-rec-pages.js`; locally run `node tools/build-rec-pages.js .`

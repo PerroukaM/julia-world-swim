@@ -20,7 +20,9 @@ const DOCS = `${FS}/v1/${DB}/documents`;
 
 // Demo mode and each Firebase project keep separate saved players, so a phone that
 // played in demo mode is asked to register for real.
-const KEY = 'julia-world-swim:' + (projectId && apiKey ? projectId : 'demo');
+const KEY = 'julia-world-swim:' + (projectId && apiKey ? projectId : 'demo') + (C.mode ? ':' + C.mode : '');
+// The recruitment version keeps its own data: collections named rec_players, rec_scores…
+const P = C.dataPrefix || '';
 const store = {
   get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`${KEY}:${k}`)) ?? d; } catch (_) { return d; } },
   set: (k, v) => localStorage.setItem(`${KEY}:${k}`, JSON.stringify(v)),
@@ -103,7 +105,7 @@ async function commit(writes, token) {
 const BOARD_SIZE = Math.max(10, Math.min(100, C.leaderboardSize || 50));
 async function topScores(limit = BOARD_SIZE) {
   const rows = await http(`${DOCS}:runQuery`, { method: 'POST', body: { structuredQuery: {
-    from: [{ collectionId: 'scores' }],
+    from: [{ collectionId: P + 'scores' }],
     // Sorting on one field only: two fields would need a custom index in Firestore.
     orderBy: [{ field: { fieldPath: 'best' }, direction: 'DESCENDING' }],
     limit,
@@ -117,7 +119,7 @@ async function topScores(limit = BOARD_SIZE) {
 // download the full list when a score has changed (keeps within Firebase's free reads).
 async function latestScoreChange() {
   const rows = await http(`${DOCS}:runQuery`, { method: 'POST', body: { structuredQuery: {
-    from: [{ collectionId: 'scores' }],
+    from: [{ collectionId: P + 'scores' }],
     orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'DESCENDING' }],
     limit: 1,
   } } });
@@ -171,19 +173,19 @@ const api = {
     try {
       const s = await session();
       // This phone may already have a profile (e.g. the page was reloaded mid-signup).
-      const existing = await getDoc(`players/${s.uid}`, s.idToken);
+      const existing = await getDoc(`${P}players/${s.uid}`, s.idToken);
       if (existing) return api._restore(s, existing.username);
 
       const key = username.toLowerCase();
       try {
         await commit([
-          { update: { name: name(`usernames/${key}`), fields: fields({ uid: s.uid }) }, currentDocument: { exists: false } },
-          { update: { name: name(`players/${s.uid}`), fields: fields({ username, phone, consent: consent === true }) },
+          { update: { name: name(`${P}usernames/${key}`), fields: fields({ uid: s.uid }) }, currentDocument: { exists: false } },
+          { update: { name: name(`${P}players/${s.uid}`), fields: fields({ username, phone, consent: consent === true }) },
             currentDocument: { exists: false }, updateTransforms: [serverTime('createdAt')] },
         ], s.idToken);
       } catch (e) {
         if (e.code === 'network') throw e;
-        const owner = await getDoc(`usernames/${key}`);
+        const owner = await getDoc(`${P}usernames/${key}`);
         if (owner && owner.uid !== s.uid) return { ok: false, error: 'username_taken' };
         throw e;
       }
@@ -194,7 +196,7 @@ const api = {
   },
 
   async _restore(s, username) {
-    const score = await getDoc(`scores/${s.uid}`);
+    const score = await getDoc(`${P}scores/${s.uid}`);
     const best = score ? score.best : 0;
     store.set('player', { uid: s.uid, username, best });
     return { ok: true, best };
@@ -205,7 +207,7 @@ const api = {
     if (api.demo) return { ok: true, gameId: 'demo' };
     try {
       const s = await session();
-      await commit([{ update: { name: name(`games/${s.uid}`), fields: fields({ used: false }) }, updateTransforms: [serverTime('startedAt')] }], s.idToken);
+      await commit([{ update: { name: name(`${P}games/${s.uid}`), fields: fields({ used: false }) }, updateTransforms: [serverTime('startedAt')] }], s.idToken);
       return { ok: true, gameId: s.uid };
     } catch (e) {
       return { ok: false, error: errorCode(e) };
@@ -234,21 +236,21 @@ const api = {
     if (!gameId) return { ok: false, error: 'network' };
     try {
       const s = await session();
-      const prev = await getDoc(`scores/${s.uid}`);
+      const prev = await getDoc(`${P}scores/${s.uid}`);
       const prevBest = prev ? prev.best : 0;
       const improved = score > prevBest;
       const writes = [{
-        update: { name: name(`games/${s.uid}`), fields: fields({ used: true, score, countries, stamps }) },
+        update: { name: name(`${P}games/${s.uid}`), fields: fields({ used: true, score, countries, stamps }) },
         updateMask: { fieldPaths: ['used', 'score', 'countries', 'stamps'] },
         updateTransforms: [serverTime('endedAt')],
         currentDocument: { exists: true },
       }];
       if (improved) {
-        writes.push({ update: { name: name(`scores/${s.uid}`), fields: fields({ username: p.username, best: score, countries }) }, updateTransforms: [serverTime('updatedAt')] });
+        writes.push({ update: { name: name(`${P}scores/${s.uid}`), fields: fields({ username: p.username, best: score, countries }) }, updateTransforms: [serverTime('updatedAt')] });
       }
       // History: every round, low scores included, with the time it ended.
       const roundId = `${s.uid}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-      const historyWrite = { update: { name: name(`rounds/${roundId}`), fields: fields({ uid: s.uid, score, countries, stamps }) },
+      const historyWrite = { update: { name: name(`${P}rounds/${roundId}`), fields: fields({ uid: s.uid, score, countries, stamps }) },
         currentDocument: { exists: false }, updateTransforms: [serverTime('endedAt')] };
       try {
         await commit([...writes, historyWrite], s.idToken);
@@ -261,11 +263,11 @@ const api = {
       const best = Math.max(prevBest, score);
       store.set('player', { ...p, best });
       boardCache = null;   // the list just changed
-      const [top, players] = await Promise.all([topScores(), count('usernames')]);
+      const [top, players] = await Promise.all([topScores(), count(P + 'usernames')]);
       let rank = null;
       if (best > 0) {
         const i = top.findIndex((x) => s.uid.startsWith(x.id));
-        rank = i >= 0 ? i + 1 : (await count('scores', { fieldFilter: { field: { fieldPath: 'best' }, op: 'GREATER_THAN', value: enc(best) } })) + 1;
+        rank = i >= 0 ? i + 1 : (await count(P + 'scores', { fieldFilter: { field: { fieldPath: 'best' }, op: 'GREATER_THAN', value: enc(best) } })) + 1;
       }
       return { ok: true, best, improved, rank, players, top };
     } catch (e) {
@@ -276,7 +278,7 @@ const api = {
   async leaderboard() {
     if (api.demo) return demo.board();
     try {
-      const [stamp, players] = await Promise.all([latestScoreChange(), count('usernames')]);
+      const [stamp, players] = await Promise.all([latestScoreChange(), count(P + 'usernames')]);
       if (!boardCache || boardCache.stamp !== stamp || Date.now() - boardCache.at > FULL_REFRESH_MS) {
         boardCache = { top: await topScores(), stamp, at: Date.now() };
       }

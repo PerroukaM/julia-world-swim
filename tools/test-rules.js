@@ -17,7 +17,9 @@ async function req(url, { method = 'GET', body, token } = {}) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 const S = (v) => ({ stringValue: v }), I = (v) => ({ integerValue: String(v) }), B = (v) => ({ booleanValue: v });
-const name = (p) => `${DB}/documents/${p}`;
+// P: '' for the main game, 'rec_' for the recruitment version (both run below)
+let P = '';
+const name = (p) => `${DB}/documents/${P}${p}`;
 const now = (f) => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' });
 const commit = (writes, token) => req(`${DOCS}:commit`, { method: 'POST', token, body: { writes } });
 const ok = (r) => r.status === 200;
@@ -52,6 +54,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const put = await req('http://localhost:8085/emulator/v1/projects/demo-julia:securityRules', { method: 'PUT', body: { rules: { files: [{ name: 'firestore.rules', content: rules }] } } });
   check('rules compile and load', ok(put));
 
+  let firstAna = null;
+  for (P of ['', 'rec_']) {
+  console.log(`\n════ ${P ? 'Recruitment version (rec_ collections)' : 'Main game'} ════`);
   const ana = await anon(), bob = await anon(), eve = await anon();
 
   console.log('\nRegistration');
@@ -71,11 +76,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ], eve.token)));
 
   console.log('\nPrivacy');
-  check('Ana can read her own profile', ok(await req(`${DOCS}/players/${ana.uid}`, { token: ana.token })));
-  check('Bob cannot read Ana\'s phone', !ok(await req(`${DOCS}/players/${ana.uid}`, { token: bob.token })));
-  check('anonymous visitors cannot list players', !ok(await req(`${DOCS}/players`)));
+  check('Ana can read her own profile', ok(await req(`${DOCS}/${P}players/${ana.uid}`, { token: ana.token })));
+  check('Bob cannot read Ana\'s phone', !ok(await req(`${DOCS}/${P}players/${ana.uid}`, { token: bob.token })));
+  check('anonymous visitors cannot list players', !ok(await req(`${DOCS}/${P}players`)));
   check('Ana cannot change her profile', !ok(await commit([{ update: { name: name(`players/${ana.uid}`), fields: { username: S('Ana'), phone: S('+351900000000'), consent: B(true) } }, updateMask: { fieldPaths: ['phone'] } }], ana.token)));
-  check('admin can list players', ok(await req(`${DOCS}/players`, { token: adminUser.token })));
+  check('admin can list players', ok(await req(`${DOCS}/${P}players`, { token: adminUser.token })));
 
   console.log('\nScores');
   check('unregistered player cannot start a round', !ok(await start(eve)));
@@ -104,13 +109,31 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('history entry in someone else\'s name is refused', !ok(await finish(bob, 'Bob', 20, { scoreDoc: false, round: { uid: ana.uid } })));
   check('a low round is saved with its history entry', ok(await finish(bob, 'Bob', 20, { scoreDoc: false, round: {} })));
   check('a history entry without finishing a round is refused', !ok(await commit([{ update: { name: name(`rounds/${bob.uid}_x`), fields: { uid: S(bob.uid), score: I(20), countries: I(3), stamps: I(5) } }, updateTransforms: [now('endedAt')] }], bob.token)));
-  check('players cannot read the history', !ok(await req(`${DOCS}/rounds`, { token: bob.token })));
-  const hist = await req(`${DOCS}/rounds`, { token: adminUser.token });
+  check('players cannot read the history', !ok(await req(`${DOCS}/${P}rounds`, { token: bob.token })));
+  const hist = await req(`${DOCS}/${P}rounds`, { token: adminUser.token });
   check('admin can read the history', ok(hist) && (hist.data.documents || []).length === 1);
-  check('anyone can read the leaderboard', ok(await req(`${DOCS}/scores`)));
-  check('anyone can count usernames', ok(await req(`${DOCS}:runAggregationQuery`, { method: 'POST', body: { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: 'usernames' }] }, aggregations: [{ alias: 'n', count: {} }] } } })));
-  check('players cannot delete leaderboard entries', !ok(await req(`${DOCS}/scores/${bob.uid}`, { method: 'DELETE', token: ana.token })));
-  check('admin can delete a leaderboard entry', ok(await req(`${DOCS}/scores/${bob.uid}`, { method: 'DELETE', token: adminUser.token })));
+  check('anyone can read the leaderboard', ok(await req(`${DOCS}/${P}scores`)));
+  check('anyone can count usernames', ok(await req(`${DOCS}:runAggregationQuery`, { method: 'POST', body: { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: P + 'usernames' }] }, aggregations: [{ alias: 'n', count: {} }] } } })));
+  check('players cannot delete leaderboard entries', !ok(await req(`${DOCS}/${P}scores/${bob.uid}`, { method: 'DELETE', token: ana.token })));
+  check('admin can delete a leaderboard entry', ok(await req(`${DOCS}/${P}scores/${bob.uid}`, { method: 'DELETE', token: adminUser.token })));
+  if (!P) firstAna = ana;
+  }
+
+  console.log('\nThe two versions stay apart');
+  P = '';
+  check('anonymous visitors cannot list recruitment players', !ok(await req(`${DOCS}/rec_players`)));
+  P = 'rec_';
+  const kim = await anon();
+  P = '';
+  check('Kim registers in the main game', ok(await register(kim, 'Kim')));
+  check('Kim\'s main-game round', ok(await start(kim)) && ok(await finish(kim, 'Kim', 40)));
+  P = 'rec_';
+  check('that main-game round cannot be posted to the recruitment leaderboard', !ok(await finish(kim, 'Kim', 40)));
+  check('Kim can register in the recruitment version too, even with the same name', ok(await register(kim, 'Kim')));
+  check('and play there', ok(await start(kim)) && ok(await finish(kim, 'Kim', 25, { round: {} })));
+  P = '';
+  const main = await req(`${DOCS}/scores/${kim.uid}`), rec = await req(`${DOCS}/rec_scores/${kim.uid}`);
+  check('each leaderboard keeps its own score', main.data.fields && main.data.fields.best.integerValue === '40' && rec.data.fields && rec.data.fields.best.integerValue === '25');
 
   console.log(failures ? `\n${failures} FAILED` : '\nAll rules checks passed');
   process.exit(failures ? 1 : 0);

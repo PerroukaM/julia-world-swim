@@ -106,21 +106,46 @@ function group(players, scores, games, rounds) {
   }).sort((a, b) => b.best - a.best || String(a.registered).localeCompare(String(b.registered)));
 }
 
+// ── Which game: main (exchange programs) or the recruitment version ──
+// The recruitment version keeps its data in collections starting with rec_.
+const GAMES = { programs: { prefix: '', label: 'Programs', item: 'Countries' }, rec: { prefix: 'rec_', label: 'Recruitment', item: 'Values' } };
+let which = GAMES[location.hash.slice(1)] ? location.hash.slice(1) : (localStorage.getItem('julia-admin-game') || 'programs');
+if (!GAMES[which]) which = 'programs';
+const P = () => GAMES[which].prefix;
+function paintTabs() {
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.game === which));
+  $('#itemHead').textContent = GAMES[which].item;
+  $('#innerItem') && ($('#innerItem').textContent = GAMES[which].item);
+}
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.game === which) return;
+  which = b.dataset.game; localStorage.setItem('julia-admin-game', which); history.replaceState(null, '', '#' + which);
+  people = []; duplicateScores = []; open.clear(); $('#rows').innerHTML = '<tr><td colspan="8">Loading…</td></tr>'; $('#summary').textContent = '';
+  paintTabs(); load();
+}));
+paintTabs();
+
 async function load() {
   if (!auth) return;
   if (Date.now() > auth.exp - 60000) { logout(); return; }
   $('#login').hidden = true;
   try {
+    $('#recNote').hidden = true;
     const [players, scores, games, rounds] = await Promise.all([
-      listAll('players', auth.idToken), listAll('scores', auth.idToken),
-      listAll('games', auth.idToken), listAll('rounds', auth.idToken, true),
+      listAll(P() + 'players', auth.idToken), listAll(P() + 'scores', auth.idToken),
+      listAll(P() + 'games', auth.idToken), listAll(P() + 'rounds', auth.idToken, true),
     ]);
     group(players, scores, games, rounds);
     $('#historyNote').hidden = rounds !== null;
     render(players.length);
     $('#panel').hidden = false; $('#notAdmin').hidden = true;
   } catch (e) {
-    if (e.code === 'PERMISSION_DENIED') {
+    if (e.code === 'PERMISSION_DENIED' && P()) {
+      // The recruitment collections need the latest rules to be published.
+      people = []; duplicateScores = []; render(0);
+      $('#recNote').hidden = false; $('#historyNote').hidden = true;
+      $('#panel').hidden = false; $('#notAdmin').hidden = true;
+    } else if (e.code === 'PERMISSION_DENIED') {
       $('#myUid').textContent = auth.uid;
       $('#notAdmin').hidden = false; $('#panel').hidden = true;
     } else {
@@ -141,7 +166,7 @@ function render(accountCount) {
     const n = p.rounds.length;
     const roundsCell = n ? `<button class="link" data-key="${esc(p.key)}">${n} round${n === 1 ? '' : 's'} ${open.has(p.key) ? '▴' : '▾'}</button>` : '0';
     const detail = open.has(p.key) ? `<tr class="detail"><td></td><td colspan="7"><table class="inner">
-        <tr><th>Date / time</th><th>Username</th><th>Score</th><th>Countries</th></tr>
+        <tr><th>Date / time</th><th>Username</th><th>Score</th><th>${GAMES[which].item}</th></tr>
         ${p.rounds.map((r) => `<tr class="${r.score === p.best ? 'top' : ''}"><td>${esc(when(r.at))}</td><td>${esc(r.username)}</td><td class="num">${r.score}</td><td>${r.countries}</td></tr>`).join('')}
       </table></td></tr>` : '';
     return `<tr class="${p.others.length ? 'dup' : ''}"><td>${i + 1}</td><td><b>${esc(p.username)}</b>${also}</td>`
@@ -165,7 +190,7 @@ $('#dedupe').addEventListener('click', async () => {
   if (!confirm(`Remove these from the public leaderboard? Each person keeps their highest score.\n\n${list}`)) return;
   $('#dedupe').disabled = true;
   try {
-    for (const a of duplicateScores) await http(`${DOCS}/scores/${a.id}`, { method: 'DELETE', token: auth.idToken });
+    for (const a of duplicateScores) await http(`${DOCS}/${P()}scores/${a.id}`, { method: 'DELETE', token: auth.idToken });
   } catch (e) {
     alert('Could not remove all of them: ' + e.code);
   }
@@ -202,14 +227,14 @@ function download(name, rows) {
   a.download = `${name}-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
 }
-$('#csv').addEventListener('click', () => download('julia-people', [
-  ['rank', 'username', 'other usernames (same number)', 'phone', 'best', 'countries', 'rounds', 'first round', 'last round', 'registered', 'every round (date/time · score)'],
+$('#csv').addEventListener('click', () => download(which === 'rec' ? 'julia-recruitment-people' : 'julia-people', [
+  ['rank', 'username', 'other usernames (same number)', 'phone', 'best', GAMES[which].item.toLowerCase(), 'rounds', 'first round', 'last round', 'registered', 'every round (date/time · score)'],
   ...people.map((p, i) => [i + 1, p.username, p.others.join('; '), p.phone, p.best, p.countries, p.rounds.length,
     when(p.firstPlayed), when(p.lastPlayed), when(p.registered),
     p.rounds.slice().reverse().map((r) => `${when(r.at)} · ${r.score}`).join('; ')]),
 ]));
-$('#csvRounds').addEventListener('click', () => download('julia-rounds', [
-  ['date/time', 'username', 'phone', 'score', 'countries', 'stamps'],
+$('#csvRounds').addEventListener('click', () => download(which === 'rec' ? 'julia-recruitment-rounds' : 'julia-rounds', [
+  ['date/time', 'username', 'phone', 'score', GAMES[which].item.toLowerCase(), 'stamps'],
   ...people.flatMap((p) => p.rounds.map((r) => [when(r.at), r.username, p.phone, r.score, r.countries, r.stamps]))
     .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
 ]));
