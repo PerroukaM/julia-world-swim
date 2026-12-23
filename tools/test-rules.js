@@ -30,9 +30,14 @@ async function register(u, username, phone = '+351912345678', extra = {}) {
   ], u.token);
 }
 const start = (u) => commit([{ update: { name: name(`games/${u.uid}`), fields: { used: B(false) } }, updateTransforms: [now('startedAt')] }], u.token);
-function finish(u, username, score, { scoreDoc = true, best = score, countries = 3 } = {}) {
+function finish(u, username, score, { scoreDoc = true, best = score, countries = 3, round = null } = {}) {
   const w = [{ update: { name: name(`games/${u.uid}`), fields: { used: B(true), score: I(score), countries: I(countries), stamps: I(5) } }, updateMask: { fieldPaths: ['used', 'score', 'countries', 'stamps'] }, updateTransforms: [now('endedAt')] }];
   if (scoreDoc) w.push({ update: { name: name(`scores/${u.uid}`), fields: { username: S(username), best: I(best), countries: I(countries) } }, updateTransforms: [now('updatedAt')] });
+  // round: also write the history entry ({ uid, score, countries, stamps } overrides)
+  if (round) {
+    const r = { uid: u.uid, score, countries, stamps: 5, ...round };
+    w.push({ update: { name: name(`rounds/${u.uid}_${Math.random().toString(36).slice(2)}`), fields: { uid: S(r.uid), score: I(r.score), countries: I(r.countries), stamps: I(r.stamps) } }, currentDocument: { exists: false }, updateTransforms: [now('endedAt')] });
+  }
   return commit(w, u.token);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,6 +98,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('a round with 45 countries is saved', ok(await finish(bob, 'Bob', 300, { countries: 45 })));
   check('Bob starts another round', ok(await start(bob)));
   check('a round with more countries than exist is refused', !ok(await finish(bob, 'Bob', 300, { countries: 500 })));
+  // Round history
+  check('Bob starts a round', ok(await start(bob)));
+  check('history entry with a different score is refused', !ok(await finish(bob, 'Bob', 20, { scoreDoc: false, round: { score: 999 } })));
+  check('history entry in someone else\'s name is refused', !ok(await finish(bob, 'Bob', 20, { scoreDoc: false, round: { uid: ana.uid } })));
+  check('a low round is saved with its history entry', ok(await finish(bob, 'Bob', 20, { scoreDoc: false, round: {} })));
+  check('a history entry without finishing a round is refused', !ok(await commit([{ update: { name: name(`rounds/${bob.uid}_x`), fields: { uid: S(bob.uid), score: I(20), countries: I(3), stamps: I(5) } }, updateTransforms: [now('endedAt')] }], bob.token)));
+  check('players cannot read the history', !ok(await req(`${DOCS}/rounds`, { token: bob.token })));
+  const hist = await req(`${DOCS}/rounds`, { token: adminUser.token });
+  check('admin can read the history', ok(hist) && (hist.data.documents || []).length === 1);
   check('anyone can read the leaderboard', ok(await req(`${DOCS}/scores`)));
   check('anyone can count usernames', ok(await req(`${DOCS}:runAggregationQuery`, { method: 'POST', body: { structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: 'usernames' }] }, aggregations: [{ alias: 'n', count: {} }] } } })));
   check('players cannot delete leaderboard entries', !ok(await req(`${DOCS}/scores/${bob.uid}`, { method: 'DELETE', token: ana.token })));

@@ -246,7 +246,18 @@ const api = {
       if (improved) {
         writes.push({ update: { name: name(`scores/${s.uid}`), fields: fields({ username: p.username, best: score, countries }) }, updateTransforms: [serverTime('updatedAt')] });
       }
-      await commit(writes, s.idToken);
+      // History: every round, low scores included, with the time it ended.
+      const roundId = `${s.uid}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const historyWrite = { update: { name: name(`rounds/${roundId}`), fields: fields({ uid: s.uid, score, countries, stamps }) },
+        currentDocument: { exists: false }, updateTransforms: [serverTime('endedAt')] };
+      try {
+        await commit([...writes, historyWrite], s.idToken);
+      } catch (e) {
+        // Database rules from before the round history existed refuse the history
+        // write: save the score without it rather than lose it.
+        if (e.code !== 'PERMISSION_DENIED') throw e;
+        await commit(writes, s.idToken);
+      }
       const best = Math.max(prevBest, score);
       store.set('player', { ...p, best });
       boardCache = null;   // the list just changed

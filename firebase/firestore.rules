@@ -8,6 +8,7 @@ rules_version = '2';
 //   usernames/{name}   public: reserves a lowercase username for one player
 //   games/{uid}        the player's current round (start time, then the result)
 //   scores/{uid}       public leaderboard: username + best score
+//   rounds/{id}        every finished round: who, score, when (only admins can read)
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -97,6 +98,24 @@ service cloud.firestore {
         && request.resource.data.countries == getAfter(/databases/$(database)/documents/games/$(uid)).data.countries
         && (resource == null || request.resource.data.best > resource.data.best);
       allow delete: if isAdmin();
+    }
+
+    // ── Round history (admins only) ────────────────────────────
+    // One document per finished round, low scores included, written in the same
+    // batch that finishes the round and holding exactly that round's result.
+    match /rounds/{rid} {
+      function game() { return getAfter(/databases/$(database)/documents/games/$(request.auth.uid)).data; }
+      allow read, delete: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'score', 'countries', 'stamps', 'endedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/games/$(request.auth.uid)).data.used == false
+        && game().used == true
+        && request.resource.data.score == game().score
+        && request.resource.data.countries == game().countries
+        && request.resource.data.stamps == game().stamps
+        && request.resource.data.endedAt == request.time;
+      allow update: if false;
     }
   }
 }

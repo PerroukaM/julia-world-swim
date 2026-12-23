@@ -21,11 +21,22 @@
     .scroll { overflow-x: auto; }
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
     .uid { font-family: ui-monospace, Menlo, monospace; background: #F1F7FF; padding: 2px 8px; border-radius: 6px; }
+    .wrap { max-width: 1200px; }
+    tr.dup > td { background: #FFF8E6; }
+    .also { font-size: 12px; font-weight: 600; color: #8A5A00; white-space: normal; }
+    button.link { font: inherit; font-weight: 800; color: var(--blue); background: none; border: 0; padding: 0; cursor: pointer; }
+    tr.detail > td { background: #F7FAFE; padding-top: 0; }
+    table.inner { margin: 4px 0 8px; font-size: 13px; }
+    table.inner td, table.inner th { padding: 4px 10px; }
+    table.inner tr.top td { font-weight: 800; }
+    .admin-logo { height: 30px; display: block; margin-bottom: 10px; }
+    .note { background: #FFF4D6; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
+      <img class="admin-logo" src="assets/logo.png?v=__V__" alt="AIESEC">
       <h2>🐬 Julia's World Swim · Leads</h2>
 
       <form id="login">
@@ -41,13 +52,17 @@
           <p id="summary" class="stats"></p>
           <div class="row" style="margin:0">
             <button id="refresh" class="btn ghost">↻ Refresh</button>
-            <button id="csv" class="btn">Download CSV</button>
+            <button id="dedupe" class="btn ghost" hidden></button>
+            <button id="csv" class="btn">CSV: people</button>
+            <button id="csvRounds" class="btn ghost">CSV: every round</button>
             <button id="logout" class="btn ghost">Sign out</button>
           </div>
         </div>
+        <p class="hint small" style="margin-top:14px">One row per person: accounts with the same phone number are grouped, keeping the highest score. Click “rounds” to see the date/time of every round.</p>
+        <p id="historyNote" class="note" hidden>Round history isn't available yet: publish the latest database rules (firebase/firestore.rules) in the Firebase console. Until then only each account's last round is shown.</p>
         <div class="scroll">
           <table>
-            <thead><tr><th>#</th><th>Username</th><th>Phone</th><th>Best</th><th>Countries</th><th>Registered</th></tr></thead>
+            <thead><tr><th>#</th><th>Username</th><th>Phone</th><th>Best</th><th>Countries</th><th>Rounds</th><th>Last played</th><th>Registered</th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>

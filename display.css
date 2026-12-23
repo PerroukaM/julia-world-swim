@@ -8,13 +8,13 @@ body.display { overflow: hidden; }
 .panel { background: rgba(255,255,255,.96); border-radius: 4vmin; padding: 3.5vmin; box-shadow: 0 2vmin 6vmin rgba(0,20,60,.35); min-height: 0; }
 
 .join { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.2vmin; }
-.join .brandbar { height: 6vmin; }
-.join .brandbar .logo { height: 6vmin; }
+.join .brandbar { height: 5.5vmin; }
+.join .brandbar .logo { height: 5.5vmin; }
 .join .logo-text { font-size: 4.5vmin; }
 .join h1 { font-size: 6.5vmin; margin: 0; }
 .call { margin: 0; font-size: 3.2vmin; font-weight: 700; color: var(--muted); }
 .call b { color: var(--navy); }
-.big-qr { width: min(46vmin, 90%); aspect-ratio: 1; padding: 2vmin; background: #fff; border-radius: 3vmin; border: 1vmin solid var(--blue); margin: 1vmin 0; }
+.big-qr { width: min(40vmin, 90%); aspect-ratio: 1; padding: 2vmin; background: #fff; border-radius: 3vmin; border: 1vmin solid var(--blue); margin: 1vmin 0; }
 .big-qr svg { width: 100%; height: 100%; display: block; }
 .url { margin: 0; font-size: 2.4vmin; font-weight: 800; color: var(--blue); word-break: break-all; }
 .perk { margin: .5vmin 0 0; font-size: 2.8vmin; font-weight: 700; color: var(--navy); background: #FFF4D6; padding: 1.2vmin 2.4vmin; border-radius: 99px; }
