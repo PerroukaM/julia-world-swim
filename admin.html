@@ -8,6 +8,15 @@
   <link rel="icon" type="image/png" href="assets/favicon.png?v=__V__">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=__V__">
   <link rel="stylesheet" href="style.css?v=__V__">
+  <script>
+    // Dark mode: follows the device setting unless chosen with the 🌙/☀️ button (remembered).
+    (() => {
+      const saved = localStorage.getItem('julia-admin-theme');
+      const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('dark', dark);
+    })();
+  </script>
+  <meta name="color-scheme" content="light dark">
   <style>
     html, body { overflow: auto; background: #EEF4FB; user-select: text; -webkit-user-select: text; }
     .wrap { max-width: 1000px; margin: 0 auto; padding: 24px 16px 60px; }
@@ -31,9 +40,32 @@
     table.inner tr.top td { font-weight: 800; }
     .admin-logo { height: 30px; display: block; margin-bottom: 10px; }
     .note { background: #FFF4D6; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+    .theme-btn { position: fixed; top: 14px; right: 14px; z-index: 5; width: 44px; height: 44px; border-radius: 50%; border: 0;
+      font-size: 20px; cursor: pointer; background: #fff; box-shadow: 0 2px 8px rgba(0,20,60,.2); }
+
+    /* ── Dark mode ── */
+    html.dark { color-scheme: dark; }
+    html.dark, html.dark body { background: #0E1622; color: #E3E9F2; }
+    html.dark .card { background: #172231; box-shadow: 0 20px 60px rgba(0,0,0,.45); color: #E3E9F2; }
+    html.dark h2, html.dark .stats, html.dark td b { color: #F2F6FB; }
+    html.dark .hint, html.dark th { color: #93A1B5; }
+    html.dark th, html.dark td { border-bottom-color: #263447; }
+    html.dark td a { color: #7DBBFF; }
+    html.dark td.num, html.dark button.link { color: #5AA8FF; }
+    html.dark input { background: #0E1622; color: #E3E9F2; border-color: #2B3B52; }
+    html.dark .btn.ghost { background: #1F3047; color: #8EC5FF; box-shadow: 0 4px 0 #0B1420; }
+    html.dark tr.dup > td { background: #2B2618; }
+    html.dark .also { color: #E8C36A; }
+    html.dark tr.detail > td { background: #121C29; }
+    html.dark .note { background: #3A3018; color: #F3E3B5; }
+    html.dark .uid { background: #1F3047; }
+    html.dark .error { background: #3B1E1A; color: #FFB4A6; }
+    html.dark .admin-logo { background: #fff; padding: 4px 6px; border-radius: 6px; }
+    html.dark .theme-btn { background: #1F3047; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
   </style>
 </head>
 <body>
+  <button id="themeBtn" class="theme-btn" type="button" aria-label="Switch light or dark mode">🌙</button>
   <div class="wrap">
     <div class="card">
       <img class="admin-logo" src="assets/logo.png?v=__V__" alt="AIESEC">

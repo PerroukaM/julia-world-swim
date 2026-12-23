@@ -213,5 +213,14 @@ $('#csvRounds').addEventListener('click', () => download('julia-rounds', [
   ...people.flatMap((p) => p.rounds.map((r) => [when(r.at), r.username, p.phone, r.score, r.countries, r.stamps]))
     .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
 ]));
+// Light / dark mode button
+const themeBtn = $('#themeBtn');
+const paintTheme = () => { const d = document.documentElement.classList.contains('dark'); themeBtn.textContent = d ? '☀️' : '🌙'; themeBtn.title = d ? 'Light mode' : 'Dark mode'; };
+themeBtn.addEventListener('click', () => {
+  const d = document.documentElement.classList.toggle('dark');
+  localStorage.setItem('julia-admin-theme', d ? 'dark' : 'light');
+  paintTheme();
+});
+paintTheme();
 load();
 })();
