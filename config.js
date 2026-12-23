@@ -30,9 +30,12 @@ window.JULIA_CONFIG = {
 
   // Signup buttons on the results screen. Replace with your own signup pages if you have them.
   signupLinks: [
-    { label: "Global Volunteer", sub: "Volunteer abroad · 6–8 weeks", url: "https://aiesec.gr/global-volunteer", color: "#F85A40" },
-    { label: "Global Talent", sub: "Professional internship abroad", url: "https://aiesec.gr/global-talent", color: "#0CB9C1" },
-    { label: "Membership", sub: "Join AIESEC at your university", url: "https://aiesec.org/membership", color: "#037EF3" },
+    // logo: optional image shown instead of the label (official AIESEC product logos)
+    { label: "Global Volunteer", logo: "assets/brand/global-volunteer.png", sub: "Volunteer abroad · 6–8 weeks", url: "https://aiesec.gr/global-volunteer", color: "#F85A40" },
+    { label: "Global Talent", logo: "assets/brand/global-talent.png", sub: "Professional internship abroad", url: "https://aiesec.gr/global-talent", color: "#0CB9C1" },
+    // Global Teacher (logo ready): add its signup link and uncomment to show it
+    // { label: "Global Teacher", logo: "assets/brand/global-teacher.png", sub: "Teach abroad", url: "", color: "#F48924" },
+    { label: "Membership", logo: "assets/logo.png", sub: "Join AIESEC at your university", url: "https://aiesec.org/membership", color: "#037EF3" },
   ],
 
   lives: 3,

@@ -762,7 +762,9 @@ $('#consentText').textContent = C.consentText;
 $('#regPhone').placeholder = C.phonePlaceholder;
 if (C.privacyUrl) { $('#privacyLink').href = C.privacyUrl; $('#privacyLink').hidden = false; }
 $('#signups').innerHTML = (C.signupLinks || []).map((l) =>
-  `<a class="signup-card" href="${esc(l.url)}" target="_blank" rel="noopener" style="--c:${esc(l.color || '#037EF3')}"><b>${esc(l.label)}</b><span>${esc(l.sub || '')}</span><i>Sign up →</i></a>`).join('');
+  `<a class="signup-card${l.logo ? ' has-logo' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener" style="--c:${esc(l.color || '#037EF3')}">`
+  + (l.logo ? `<img src="${esc(l.logo)}" alt="${esc(l.label)}">` : `<b>${esc(l.label)}</b>`)
+  + `<span>${esc(l.sub || '')}</span><i>Sign up →</i></a>`).join('');
 $('#signupBox').hidden = !(C.signupLinks || []).length;
 $('#demoNote').hidden = !api.demo;
 $('#playBtn').addEventListener('click', startGame);

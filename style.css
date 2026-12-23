@@ -164,12 +164,14 @@ h2 { margin: 0 0 12px; color: var(--navy); }
 .signups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .signup-card {
   display: flex; flex-direction: column; gap: 4px; text-decoration: none;
-  background: #fff; color: var(--navy); border-radius: 16px; padding: 12px; border-top: 6px solid var(--c);
+  background: #F5F5F5; color: #52565E; border-radius: 16px; padding: 12px; border-top: 6px solid var(--c);
   box-shadow: 0 4px 0 rgba(0,0,0,.15); transition: transform .08s;
 }
 .signup-card:active { transform: translateY(3px); }
 .signup-card b { font-size: 16px; color: var(--c); line-height: 1.15; }
-.signup-card span { font-size: 12.5px; color: var(--muted); font-weight: 600; flex: 1; }
+.signup-card span { font-size: 12.5px; color: #52565E; font-weight: 600; flex: 1; }
+.signup-card img { display: block; height: 34px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; margin: 2px 0 4px; }
+.signup-card:last-child:nth-child(odd) img { height: 24px; }
 .signup-card i { font-style: normal; font-weight: 900; font-size: 14px; color: var(--c); }
 /* an odd card out (e.g. the 3rd) takes the full width */
 .signup-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
